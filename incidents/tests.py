@@ -110,6 +110,19 @@ class Phase2SOSAndActiveAlertTests(TestCase):
         # Coordinates exist -> Phase 1 500m BFS queues delivery for nearby device
         self.assertEqual(DisasterDelivery.objects.filter(event=event).count(), 1)
 
+    def test_voice_alert_keeps_its_type_and_place(self):
+        self._auth(self.student_token)
+        response = self.client.post(
+            '/api/incidents/report_sos/',
+            {'description': 'Heard: aag lagi hai', 'type': 'FIRE', 'location': 'Samta Nagar, Kandivali East'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        incident = Incident.objects.get(id=response.json()['incident_id'])
+        self.assertEqual((incident.report_type, incident.location), ('FIRE', 'Samta Nagar, Kandivali East'))
+        self.assertEqual(DisasterEvent.objects.get(id=incident.id).disaster_type, 'FIRE')
+        self.assertEqual(self.client.get('/api/alerts/active/').json()['incident']['type'], 'FIRE')
+
     def test_sos_without_gps_coordinates_does_not_fabricate_or_run_bfs(self):
         nearby_device = Device.objects.create(
             user=self.other_student,

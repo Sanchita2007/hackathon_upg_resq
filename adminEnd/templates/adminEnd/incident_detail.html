@@ -6,7 +6,8 @@
     <dl class="row">
       <dt class="col-sm-3">Status</dt><dd class="col-sm-9">{{ incident.get_status_display }}</dd>
       <dt class="col-sm-3">Priority</dt><dd class="col-sm-9">{{ incident.get_priority_display }}</dd>
-      <dt class="col-sm-3">Beacon</dt><dd class="col-sm-9">{{ incident.beacon.location_name }} ({{ incident.beacon.building }})</dd>
+      {% if incident.beacon %}<dt class="col-sm-3">Beacon</dt><dd class="col-sm-9">{{ incident.beacon.location_name }} ({{ incident.beacon.building }})</dd>{% else %}<dt class="col-sm-3">Type</dt><dd class="col-sm-9">{{ incident.report_type }}</dd>
+      <dt class="col-sm-3">Location</dt><dd class="col-sm-9">{{ incident.location|default:"GPS / unknown" }}</dd>{% endif %}
       <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ incident.description }}</dd>
       <dt class="col-sm-3">Created At</dt><dd class="col-sm-9">{{ incident.created_at }}</dd>
       <dt class="col-sm-3">Resolved At</dt><dd class="col-sm-9">{{ incident.resolved_at }}</dd>

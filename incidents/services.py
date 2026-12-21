@@ -802,6 +802,8 @@ def create_or_update_sos_incident(
     description='',
     latitude=None,
     longitude=None,
+    incident_type='',
+    location='',
 ):
     """
     Persist an SOS incident (with or without beacon_id / GPS coordinates) and link
@@ -816,6 +818,7 @@ def create_or_update_sos_incident(
     from disasters.propagation import propagate_disaster_event
 
     now = timezone.now()
+    incident_type = incident_type or 'DISASTER_SOS'
     signal_details = {}
     if latitude is not None and longitude is not None:
         signal_details['latitude'] = float(latitude)
@@ -840,7 +843,8 @@ def create_or_update_sos_incident(
                 status=Incident.Status.CREATED,
                 priority=Incident.Priority.CRITICAL,
                 description=description or '',
-                report_type='DISASTER_SOS',
+                report_type=incident_type,
+                location=location,
                 latitude=latitude,
                 longitude=longitude,
             )
@@ -882,12 +886,12 @@ def create_or_update_sos_incident(
             source=DisasterEvent.Source.CITIZEN,
             verification_status=DisasterEvent.VerificationStatus.UNVERIFIED,
             approval_status=approval_status,
-            disaster_type='DISASTER_SOS',
+            disaster_type=incident_type,
             description=description or '',
             guidance='',
             origin_latitude=origin_lat,
             origin_longitude=origin_lon,
-            location_name=incident.beacon.location_name if incident.beacon else '',
+            location_name=incident.beacon.location_name if incident.beacon else location,
             floor=str(incident.beacon.floor) if incident.beacon else '',
             occurred_at=incident.created_at,
             reported_at=incident.created_at,

@@ -236,6 +236,21 @@ class IncidentCreateSerializer(serializers.Serializer):
         default='',
         max_length=1000,
     )
+    type = serializers.RegexField(
+        r'^[A-Z][A-Z0-9_]*$',
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=64,
+        help_text="Optional kind of emergency, e.g. FIRE (default DISASTER_SOS)",
+    )
+    location = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=255,
+        help_text="Optional place name, e.g. Samta Nagar, Kandivali East",
+    )
     latitude = serializers.DecimalField(
         max_digits=9,
         decimal_places=6,

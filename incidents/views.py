@@ -99,6 +99,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 description=serializer.validated_data.get('description', ''),
                 latitude=serializer.validated_data.get('latitude'),
                 longitude=serializer.validated_data.get('longitude'),
+                incident_type=serializer.validated_data.get('type', ''),
+                location=serializer.validated_data.get('location', ''),
             )
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)

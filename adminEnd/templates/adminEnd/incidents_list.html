@@ -30,7 +30,7 @@
     {% for incident in page_obj.object_list %}
     <tr>
       <td>{{ incident.id }}</td>
-      <td>{{ incident.beacon.location_name }}</td>
+      <td>{% if incident.beacon %}{{ incident.beacon.location_name }}{% else %}{% if incident.report_type and incident.report_type != 'DISASTER_SOS' %}<strong>{{ incident.report_type }}</strong> {% endif %}{{ incident.location|default:"GPS / unknown" }}{% endif %}</td>
       <td>{{ incident.get_status_display }}</td>
       <td>{{ incident.get_priority_display }}</td>
       <td>{{ incident.created_at }}</td>
