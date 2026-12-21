@@ -533,7 +533,7 @@ def send_push_notifications_for_alerts(incident, guard_alerts):
                     recipient=guard_user,
                     expo_token=token,
                     notification_type='GUARD_ALERT',
-                    title="🚨 Incoming Alert",
+                    title="Incoming Emergency Alert",
                     body=f"{priority_name} - {location}",
                     data=notification_data,
                     incident=incident,
@@ -557,7 +557,7 @@ def send_push_notifications_for_alerts(incident, guard_alerts):
                     }
                 )
                 success_count += 1
-                logger.info(f"✅ Sent push to guard {guard_user.email} for incident {str(incident.id)[:8]} with {len(image_urls)} images")
+                logger.info(f"Sent push to guard {guard_user.email} for incident {str(incident.id)[:8]} with {len(image_urls)} images")
             else:
                 # Log failure event
                 log_incident_event(
@@ -569,7 +569,7 @@ def send_push_notifications_for_alerts(incident, guard_alerts):
                 fail_count += 1
                 
         except Exception as e:
-            logger.error(f"❌ Failed to send notification to guard {guard_user.email}: {e}", exc_info=True)
+            logger.error(f"Failed to send notification to guard {guard_user.email}: {e}", exc_info=True)
             fail_count += 1
     
     logger.info(f"[PUSH] Push notification summary: {success_count} success, {fail_count} failed")

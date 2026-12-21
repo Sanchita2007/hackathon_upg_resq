@@ -127,17 +127,17 @@ class BeaconAdmin(admin.ModelAdmin):
         ).order_by('-created_at')
         
         if not active_incidents.exists():
-            return '<p style="color: #28a745;"><strong>✓ No active incidents at this beacon</strong></p>'
+            return '<p style="color: #28a745;"><strong>No active incidents at this beacon</strong></p>'
         
         html = '<div style="background: #f5f5f5; padding: 10px; border-radius: 5px;"><strong>Active Incidents:</strong><br><br>'
         
         for incident in active_incidents:
-            status_emoji = '🔴' if incident.buzzer_status in [Incident.BuzzerStatus.PENDING, Incident.BuzzerStatus.ACTIVE] else '✓'
+            status_indicator = 'ACTIVE' if incident.buzzer_status in [Incident.BuzzerStatus.PENDING, Incident.BuzzerStatus.ACTIVE] else 'OK'
             
             incident_url = f'/admin/incidents/incident/{incident.id}/change/'
             html += f'''
             <div style="background: white; padding: 8px; margin: 5px 0; border-left: 4px solid #007bff;">
-                {status_emoji} <a href="{incident_url}" style="color: #007bff; text-decoration: none;"><strong>{str(incident.id)[:8]}...</strong></a>
+                <strong>[{status_indicator}]</strong> <a href="{incident_url}" style="color: #007bff; text-decoration: none;"><strong>{str(incident.id)[:8]}...</strong></a>
                 <br>
                 <small>Status: <strong>{incident.get_status_display()}</strong> | Priority: <strong>{incident.priority}</strong></small>
                 <br>
@@ -147,7 +147,7 @@ class BeaconAdmin(admin.ModelAdmin):
         
         html += '</div>'
         return format_html(html)
-    active_incidents_display.short_description = '📊 Active Incidents & Buzzer Status'
+    active_incidents_display.short_description = 'Active Incidents & Buzzer Status'
 
 
 @admin.register(PhysicalDevice)
@@ -182,7 +182,7 @@ class IncidentAdmin(admin.ModelAdmin):
         ('Assignment', {'fields': ('current_assigned_guard', 'assigned_at')}),
         ('Buzzer Control', {
             'fields': ('buzzer_status', 'buzzer_last_updated'),
-            'description': '🔔 Control buzzer status for IoT devices: INACTIVE (silent), PENDING (just reported), ACTIVE (guard assigned), ACKNOWLEDGED (guard en route), RESOLVED (complete)'
+            'description': 'Control buzzer status for IoT devices: INACTIVE (silent), PENDING (just reported), ACTIVE (responder assigned), ACKNOWLEDGED (responder en route), RESOLVED (complete)'
         }),
         ('Resolution', {'fields': ('resolved_by', 'resolved_at', 'resolution_type', 'resolution_notes')}),
         ('Alert Stats', {'fields': ('total_alerts_sent', 'total_alerts_declined')}),
@@ -200,7 +200,7 @@ class IncidentAdmin(admin.ModelAdmin):
     def signal_count(self, obj):
         count = obj.signals.count()
         return format_html(
-            '<span style="background: #17a2b8; color: white; padding: 3px 8px; border-radius: 3px; font-weight: bold;">📡 {}</span>',
+            '<span style="background: #17a2b8; color: white; padding: 3px 8px; border-radius: 3px; font-weight: bold;">{}</span>',
             count
         )
     signal_count.short_description = 'Signals'
@@ -214,12 +214,12 @@ class IncidentAdmin(admin.ModelAdmin):
         count = obj.images.count()
         if count > 0:
             return format_html(
-                '<span style="background: #28a745; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">📷 {} image{}</span>',
+                '<span style="background: #28a745; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">{} image{}</span>',
                 count,
                 's' if count != 1 else ''
             )
         return format_html('<span style="color: #999;">No images</span>')
-    image_count_display.short_description = '📷 Images'
+    image_count_display.short_description = 'Images'
     
     def has_ai_detection(self, obj):
         """Check if this incident was triggered by AI detection."""
@@ -230,11 +230,11 @@ class IncidentAdmin(admin.ModelAdmin):
             signal = ai_signals.first()
             if signal.ai_event:
                 return format_html(
-                    '<span style="background: #6f42c1; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">🤖 AI: {}</span>',
+                    '<span style="background: #6f42c1; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">AI: {}</span>',
                     signal.ai_event.get_event_type_display()
                 )
         return format_html('<span style="color: #999;">Manual Report</span>')
-    has_ai_detection.short_description = '🤖 AI Detection'
+    has_ai_detection.short_description = 'AI Detection'
     
     def ai_detection_info(self, obj):
         """Display AI detection information if this incident was triggered by AI."""
@@ -258,7 +258,7 @@ class IncidentAdmin(admin.ModelAdmin):
                 
                 html += f'''
                 <div style="background: white; padding: 10px; margin: 5px 0; border-left: 4px solid {confidence_color}; border-radius: 3px;">
-                    <strong>🤖 AI Event #{ai.id}</strong><br>
+                    <strong>AI Event #{ai.id}</strong><br>
                     <strong>Type:</strong> {ai.get_event_type_display()}<br>
                     <strong>Confidence:</strong> <span style="background: {confidence_color}; color: white; padding: 3px 6px; border-radius: 3px;">{ai.confidence_score:.1%}</span><br>
                     <strong>Device:</strong> {ai.details.get('device_id', 'Unknown')}<br>
@@ -269,7 +269,7 @@ class IncidentAdmin(admin.ModelAdmin):
         
         html += '</div>'
         return format_html(html)
-    ai_detection_info.short_description = '🤖 AI Detection Details'
+    ai_detection_info.short_description = 'AI Detection Details'
     
     def images_summary(self, obj):
         """Display summary of images attached to this incident."""
@@ -283,17 +283,17 @@ class IncidentAdmin(admin.ModelAdmin):
             )
         
         html = '<div style="background: #f5f5f5; padding: 10px; border-radius: 5px;">'
-        html += f'<strong>📷 {images.count()} image{"s" if images.count() != 1 else ""} attached:</strong><br><br>'
+        html += f'<strong>{images.count()} image{"s" if images.count() != 1 else ""} attached:</strong><br><br>'
         
         for img in images[:5]:  # Show first 5
-            source = '🤖 AI Detection' if not img.uploaded_by else f'👤 {img.uploaded_by.email}'
+            source = 'AI Detection' if not img.uploaded_by else f'User: {img.uploaded_by.email}'
             try:
                 url = img.image.url
                 html += f'''
                 <div style="background: white; padding: 8px; margin: 5px 0; border-left: 4px solid #28a745; border-radius: 3px;">
                     <strong>#{img.id}</strong> - {source}<br>
                     <small>{img.uploaded_at.strftime('%Y-%m-%d %H:%M:%S')}</small><br>
-                    <a href="{url}" target="_blank" style="color: #007bff; text-decoration: none; font-size: 12px;">📥 View Full Image</a>
+                    <a href="{url}" target="_blank" style="color: #007bff; text-decoration: none; font-size: 12px;">View Full Image</a>
                 </div>
                 '''
             except Exception as e:
@@ -304,7 +304,7 @@ class IncidentAdmin(admin.ModelAdmin):
         
         html += '</div>'
         return format_html(html)
-    images_summary.short_description = '📷 Images Summary'
+    images_summary.short_description = 'Images Summary'
     
     def priority_display(self, obj):
         """Display priority with color."""
@@ -320,7 +320,7 @@ class IncidentAdmin(admin.ModelAdmin):
             color,
             obj.get_priority_display()
         )
-    priority_display.short_description = '⚠️ Priority'
+    priority_display.short_description = 'Priority'
     
     def buzzer_status_display(self, obj):
         """Display buzzer status with color indicator."""
@@ -332,24 +332,12 @@ class IncidentAdmin(admin.ModelAdmin):
             Incident.BuzzerStatus.RESOLVED: '#6c757d',       # Gray
         }
         
-        status_icons = {
-            Incident.BuzzerStatus.INACTIVE: '✓',             # Check mark
-            Incident.BuzzerStatus.PENDING: '⏳',              # Hourglass
-            Incident.BuzzerStatus.ACTIVE: '🔴',              # Red dot
-            Incident.BuzzerStatus.ACKNOWLEDGED: '🟠',        # Orange dot
-            Incident.BuzzerStatus.RESOLVED: '✓',             # Check mark
-        }
-        
-        color = status_colors.get(obj.buzzer_status, '#999')
-        icon = status_icons.get(obj.buzzer_status, '?')
-        
         return format_html(
-            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">{} {}</span>',
+            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">{}</span>',
             color,
-            icon,
             obj.get_buzzer_status_display()
         )
-    buzzer_status_display.short_description = '🔔 Buzzer'
+    buzzer_status_display.short_description = 'Buzzer'
 
 
 @admin.register(BeaconProximity)
@@ -439,7 +427,7 @@ class IncidentImageAdmin(admin.ModelAdmin):
                     '<strong>Public URL:</strong><br>'
                     '<a href="{}" target="_blank" style="color: #007bff; text-decoration: none;">{}</a>'
                     '<br><br>'
-                    '<button onclick="navigator.clipboard.writeText(\'{}\');" style="padding: 5px 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">📋 Copy URL</button>'
+                    '<button onclick="navigator.clipboard.writeText(\'{}\');" style="padding: 5px 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Copy URL</button>'
                     '</div>',
                     url,
                     url,
@@ -487,7 +475,7 @@ class IncidentImageAdmin(admin.ModelAdmin):
         """Display clickable link to incident."""
         incident_url = f'/admin/incidents/incident/{obj.incident.id}/change/'
         return format_html(
-            '<a href="{}" style="color: #007bff; text-decoration: none; font-weight: bold;">🔗 {}</a>',
+            '<a href="{}" style="color: #007bff; text-decoration: none; font-weight: bold;">{}</a>',
             incident_url,
             str(obj.incident.id)[:8]
         )
@@ -507,18 +495,18 @@ class IncidentImageAdmin(admin.ModelAdmin):
             color,
             obj.incident.get_priority_display()
         )
-    get_incident_priority.short_description = '⚠️ Priority'
+    get_incident_priority.short_description = 'Priority'
     
     def image_source(self, obj):
         """Show if image was uploaded by user or AI detection."""
         if obj.uploaded_by:
             return format_html(
-                '<span style="background: #007bff; color: white; padding: 3px 8px; border-radius: 3px;">👤 User: {}</span>',
+                '<span style="background: #007bff; color: white; padding: 3px 8px; border-radius: 3px;">User: {}</span>',
                 obj.uploaded_by.email
             )
         else:
             return format_html(
-                '<span style="background: #6f42c1; color: white; padding: 3px 8px; border-radius: 3px;">🤖 AI Detection</span>'
+                '<span style="background: #6f42c1; color: white; padding: 3px 8px; border-radius: 3px;">AI Detection</span>'
             )
     image_source.short_description = 'Source'
 

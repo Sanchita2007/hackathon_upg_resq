@@ -17,7 +17,7 @@ def find_available_guards_via_beacon_proximity(incident_beacon, max_guards=3, ex
     Expanding-radius beacon search: find available guards.
     """
     logger.info(
-        f"[SEARCH] 🔍 find_available_guards: beacon={incident_beacon.location_name} "
+        f"[SEARCH] find_available_guards: beacon={incident_beacon.location_name} "
         f"(id={str(incident_beacon.id)[:8]}...) | max_guards={max_guards}"
     )
     
@@ -63,13 +63,13 @@ def find_available_guards_via_beacon_proximity(incident_beacon, max_guards=3, ex
             
             if existing_assignment:
                 logger.info(
-                    f"[SEARCH] ⚠️ SKIP: Guard {guard_profile.user.full_name} already has active assignment"
+                    f"[SEARCH] SKIP: Guard {guard_profile.user.full_name} already has active assignment"
                 )
                 continue
             
             found_guards.append((guard_profile.user, current_beacon, priority_level))
             logger.info(
-                f"[SEARCH] ✅ FOUND: Guard {guard_profile.user.full_name} at {current_beacon.location_name}"
+                f"[SEARCH] FOUND: Guard {guard_profile.user.full_name} at {current_beacon.location_name}"
             )
             
             if len(found_guards) >= max_guards:
@@ -86,13 +86,13 @@ def find_available_guards_via_beacon_proximity(incident_beacon, max_guards=3, ex
                     search_queue.append((proximity.to_beacon, proximity.priority))
     
     logger.info(
-        f"[SEARCH] 📊 Result: found {len(found_guards)} guards for beacon {incident_beacon.location_name}"
+        f"[SEARCH] Result: found {len(found_guards)} guards for beacon {incident_beacon.location_name}"
     )
     
     if len(found_guards) == 0:
         # Debug: show all guard profiles to help diagnose
         all_guards = GuardProfile.objects.select_related('user', 'current_beacon').all()
-        logger.warning(f"[SEARCH] ⚠️ NO GUARDS FOUND! Debugging all guards:")
+        logger.warning(f"[SEARCH] NO GUARDS FOUND! Debugging all guards:")
         for gp in all_guards:
             beacon_match = gp.current_beacon and gp.current_beacon.id == incident_beacon.id
             logger.warning(

@@ -290,20 +290,20 @@ class IncidentImage(models.Model):
                     # Try to make public
                     if blob.exists():
                         blob.make_public()
-                        logger.info(f"✓ Image {self.id} made public: gs://{bucket.name}/{blob_name}")
+                        logger.info(f"Image {self.id} made public: gs://{bucket.name}/{blob_name}")
                     else:
-                        logger.warning(f"⚠ Image {self.id} blob not found immediately after save: {blob_name}")
+                        logger.warning(f"Image {self.id} blob not found immediately after save: {blob_name}")
                         # Try again with a short delay in case of eventual consistency
                         import time
                         time.sleep(0.5)
                         if blob.exists():
                             blob.make_public()
-                            logger.info(f"✓ Image {self.id} made public (after retry): gs://{bucket.name}/{blob_name}")
+                            logger.info(f"Image {self.id} made public (after retry): gs://{bucket.name}/{blob_name}")
                 else:
                     logger.debug(f"Image {self.id} not using GCS backend (local storage)")
             except Exception as e:
                 # Log but don't fail - image already saved to storage
-                logger.error(f"✗ Could not make image {self.id} public: {type(e).__name__}: {e}")
+                logger.error(f"Could not make image {self.id} public: {type(e).__name__}: {e}")
     
     def __str__(self):
         uploader = self.uploaded_by.email if self.uploaded_by else "Unknown"

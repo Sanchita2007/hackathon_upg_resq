@@ -343,7 +343,7 @@ class IncidentStatusUpdateSerializer(serializers.ModelSerializer):
             assignment = obj.guard_assignments.get(is_active=True)
             return {
                 'status': 'GUARD_ASSIGNED',
-                'message': 'Guard has been assigned to your incident',
+                'message': 'Help is coming. Respective authorities have been notified.',
                 'assigned_at': assignment.assigned_at
             }
         except GuardAssignment.DoesNotExist:
@@ -357,13 +357,13 @@ class IncidentStatusUpdateSerializer(serializers.ModelSerializer):
         if pending_alerts > 0:
             return {
                 'status': 'WAITING_FOR_GUARD',
-                'message': f'Searching for available guard... ({pending_alerts} being contacted)',
+                'message': 'Help is coming. Notified the respective authorities.',
                 'pending_alerts': pending_alerts
             }
         
         return {
             'status': 'NO_ASSIGNMENT',
-            'message': 'No guard available at this time. Admin has been notified.',
+            'message': 'Help is coming. Respective authorities have been notified.',
             'pending_alerts': 0
         }
     

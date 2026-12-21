@@ -60,12 +60,12 @@
                       <form method="post" class="d-inline">
                         {% csrf_token %}
                         <input type="hidden" name="proximity_id" value="{{ p.id }}" />
-                        <button name="move_up" value="1" class="btn btn-sm btn-outline-secondary">▲</button>
+                        <button name="move_up" value="1" class="btn btn-sm btn-outline-secondary" aria-label="Move up"><i class="bi bi-chevron-up"></i></button>
                       </form>
                       <form method="post" class="d-inline">
                         {% csrf_token %}
                         <input type="hidden" name="proximity_id" value="{{ p.id }}" />
-                        <button name="move_down" value="1" class="btn btn-sm btn-outline-secondary">▼</button>
+                        <button name="move_down" value="1" class="btn btn-sm btn-outline-secondary" aria-label="Move down"><i class="bi bi-chevron-down"></i></button>
                       </form>
 
                       <form method="post" class="d-inline">
@@ -203,8 +203,8 @@
                   const controls = document.createElement('div');
                   controls.className = 'd-flex gap-2';
                   controls.innerHTML = `
-                    <form method="post" class="d-inline"><input type="hidden" name="proximity_id" value="${p.id}" /><button name="move_up" class="btn btn-sm btn-outline-secondary">▲</button></form>
-                    <form method="post" class="d-inline"><input type="hidden" name="proximity_id" value="${p.id}" /><button name="move_down" class="btn btn-sm btn-outline-secondary">▼</button></form>
+                    <form method="post" class="d-inline"><input type="hidden" name="proximity_id" value="${p.id}" /><button name="move_up" class="btn btn-sm btn-outline-secondary" aria-label="Move up"><i class="bi bi-chevron-up"></i></button></form>
+                    <form method="post" class="d-inline"><input type="hidden" name="proximity_id" value="${p.id}" /><button name="move_down" class="btn btn-sm btn-outline-secondary" aria-label="Move down"><i class="bi bi-chevron-down"></i></button></form>
                     <form method="post" class="d-inline"><input type="hidden" name="proximity_id" value="${p.id}" /><button name="delete_proximity" class="btn btn-sm btn-outline-danger">Delete</button></form>
                   `;
                   item.appendChild(controls);

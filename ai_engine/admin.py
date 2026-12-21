@@ -52,20 +52,20 @@ class AIEventAdmin(admin.ModelAdmin):
             image_count = related_incident.images.count()
             if image_count > 0:
                 return format_html(
-                    '<span style="background-color: #28a745; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">📷 {} image{}</span>',
+                    '<span style="background-color: #28a745; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold;">{} image{}</span>',
                     image_count,
                     's' if image_count != 1 else ''
                 )
         
         if images_in_details > 0:
             return format_html(
-                '<span style="background-color: #ffc107; color: black; padding: 5px 10px; border-radius: 4px; font-weight: bold;">📷 {} image{}</span>',
+                '<span style="background-color: #ffc107; color: black; padding: 5px 10px; border-radius: 4px; font-weight: bold;">{} image{}</span>',
                 images_in_details,
                 's' if images_in_details != 1 else ''
             )
         
         return format_html('<span style="color: #999;">No images</span>')
-    image_count_display.short_description = '📷 Images'
+    image_count_display.short_description = 'Images'
     
     def incident_created(self, obj):
         """Show if this AI event triggered an incident."""
@@ -82,13 +82,13 @@ class AIEventAdmin(admin.ModelAdmin):
                 }
                 color = priority_colors.get(incident.priority, '#999')
                 return format_html(
-                    '<a href="{}" style="background-color: {}; color: white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight: bold;">🔴 {}</a>',
+                    '<a href="{}" style="background-color: {}; color: white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight: bold;">{}</a>',
                     incident_url,
                     color,
                     incident.get_priority_display()
                 )
         return format_html('<span style="color: #999;">—</span>')
-    incident_created.short_description = '🚨 Incident'
+    incident_created.short_description = 'Incident'
     
     def device_info(self, obj):
         """Display device information from details."""
@@ -120,4 +120,4 @@ class AIEventAdmin(admin.ModelAdmin):
                     str(incident.id)[:8]
                 )
         return format_html('<span style="color: #999;">No incident created (below threshold)</span>')
-    incident_link.short_description = '🔗 Related Incident'
+    incident_link.short_description = 'Related Incident'

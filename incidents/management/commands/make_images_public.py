@@ -31,12 +31,12 @@ class Command(BaseCommand):
                         blob = bucket.blob(image.image.name)
                         blob.make_public()
                         count += 1
-                        self.stdout.write(f"  ✅ {image.image.name}")
+                        self.stdout.write(f"  {image.image.name}")
                     except Exception as e:
-                        self.stdout.write(self.style.WARNING(f"  ⚠️  {image.image.name}: {e}"))
+                        self.stdout.write(self.style.WARNING(f"  {image.image.name}: {e}"))
             
-            self.stdout.write(self.style.SUCCESS(f'\n✅ Made {count} images publicly readable!'))
-            self.stdout.write(self.style.SUCCESS('Images should now display in admin panel and transfer to guard app!'))
+            self.stdout.write(self.style.SUCCESS(f'\nMade {count} images publicly readable!'))
+            self.stdout.write(self.style.SUCCESS('Images should now display in admin panel and transfer to responder app!'))
             
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f'❌ Error: {e}'))
+            self.stdout.write(self.style.ERROR(f'Error: {e}'))
