@@ -804,6 +804,8 @@ def create_or_update_sos_incident(
     longitude=None,
     incident_type='',
     location='',
+    spoken_location='',
+    occurred_at=None,
 ):
     """
     Persist an SOS incident (with or without beacon_id / GPS coordinates) and link
@@ -823,6 +825,12 @@ def create_or_update_sos_incident(
     if latitude is not None and longitude is not None:
         signal_details['latitude'] = float(latitude)
         signal_details['longitude'] = float(longitude)
+    if spoken_location:
+        signal_details['spoken_location'] = spoken_location
+    # A wrong clock on the reporting device must not put the incident in the future
+    occurred_at = min(occurred_at, now) if occurred_at else None
+    if occurred_at:
+        signal_details['occurred_at'] = occurred_at.isoformat()
 
     if beacon_id:
         incident, created, signal = get_or_create_incident_with_signals(
@@ -844,7 +852,7 @@ def create_or_update_sos_incident(
                 priority=Incident.Priority.CRITICAL,
                 description=description or '',
                 report_type=incident_type,
-                location=location,
+                location=location or spoken_location,
                 latitude=latitude,
                 longitude=longitude,
             )
@@ -891,9 +899,9 @@ def create_or_update_sos_incident(
             guidance='',
             origin_latitude=origin_lat,
             origin_longitude=origin_lon,
-            location_name=incident.beacon.location_name if incident.beacon else location,
+            location_name=incident.beacon.location_name if incident.beacon else incident.location,
             floor=str(incident.beacon.floor) if incident.beacon else '',
-            occurred_at=incident.created_at,
+            occurred_at=occurred_at or incident.created_at,
             reported_at=incident.created_at,
             expires_at=now + timedelta(minutes=lifetime_minutes),
             reporter=user,

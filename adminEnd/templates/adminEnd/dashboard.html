@@ -117,7 +117,7 @@
             {% for incident in recent_incidents %}
             <tr>
               <td><code class="text-primary" style="font-size: 0.85rem;">{{ incident.id|truncatechars:12 }}</code></td>
-              <td>{% if incident.beacon %}{{ incident.beacon.location_name }}{% else %}{% if incident.report_type and incident.report_type != 'DISASTER_SOS' %}<strong>{{ incident.report_type }}</strong> {% endif %}{{ incident.location|default:"GPS / unknown" }}{% endif %}</td>
+              <td>{% if incident.beacon %}{{ incident.beacon.location_name }}{% else %}{% if incident.report_type and incident.report_type != 'DISASTER_SOS' %}<strong>{{ incident.report_type }}</strong> {% endif %}{{ incident.location|default:"GPS / unknown" }}{% with d=incident.sos_details %}{% if d.spoken_location %}<br><small class="text-muted">Heard: {{ d.spoken_location }}</small>{% endif %}{% endwith %}{% endif %}</td>
               <td>
                 {% if incident.status == 'CREATED' %}
                   <span class="badge bg-info">Created</span>

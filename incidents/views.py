@@ -1,11 +1,13 @@
 """
 ViewSets for unified incident management.
 """
+import logging
 from datetime import timedelta, timezone as dt_timezone
 from rest_framework import viewsets, status
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
+from rest_framework.serializers import ImageField
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.http import JsonResponse
 from django.db import transaction
@@ -26,6 +28,34 @@ from .services import (
     get_sos_active_alert_lifetime_minutes,
 )
 from accounts.permissions import IsStudent, IsGuard
+
+logger = logging.getLogger(__name__)
+
+
+def save_sos_images(incident, request):
+    """
+    Attach up to 3 photos ('images' in multipart form data) to an SOS.
+
+    The SOS already exists at this point, so a bad photo is skipped and never fails it.
+    """
+    room = max(0, 3 - incident.images.count())
+    saved = 0
+    for image_file in request.FILES.getlist('images')[:room]:
+        try:
+            if image_file.size > 5 * 1024 * 1024:
+                raise ValueError('larger than 5 MB')
+            ImageField().to_internal_value(image_file)
+            image_file.seek(0)
+            IncidentImage.objects.create(
+                incident=incident,
+                image=image_file,
+                uploaded_by=request.user,
+                description=f'Camera photo {saved + 1}',
+            )
+            saved += 1
+        except Exception as error:
+            logger.warning('SOS %s: photo skipped: %s', incident.id, error)
+    return saved
 
 
 class BeaconViewSet(viewsets.ReadOnlyModelViewSet):
@@ -101,14 +131,19 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 longitude=serializer.validated_data.get('longitude'),
                 incident_type=serializer.validated_data.get('type', ''),
                 location=serializer.validated_data.get('location', ''),
+                spoken_location=serializer.validated_data.get('spoken_location', ''),
+                occurred_at=serializer.validated_data.get('occurred_at'),
             )
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        images_saved = save_sos_images(incident, request)
         
         response_data = {
             'status': 'incident_created' if created else 'signal_added_to_existing',
             'incident_id': str(incident.id),
             'signal_id': signal.id,
+            'images_saved': images_saved,
             'incident': IncidentDetailedSerializer(incident, context={'request': request}).data
         }
         

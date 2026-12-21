@@ -110,6 +110,46 @@ class Phase2SOSAndActiveAlertTests(TestCase):
         # Coordinates exist -> Phase 1 500m BFS queues delivery for nearby device
         self.assertEqual(DisasterDelivery.objects.filter(event=event).count(), 1)
 
+    def test_voice_alert_with_photos_and_live_location(self):
+        import tempfile
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from PIL import Image
+
+        def photo(name):
+            buffer = BytesIO()
+            Image.new('RGB', (20, 20), 'red').save(buffer, 'JPEG')
+            return SimpleUploadedFile(name, buffer.getvalue(), 'image/jpeg')
+
+        self._auth(self.student_token)
+        with override_settings(
+            MEDIA_ROOT=tempfile.mkdtemp(),
+            STORAGES={
+                'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+            },
+        ):
+            response = self.client.post(
+                '/api/incidents/report_sos/',
+                {
+                    'description': 'Voice alert', 'type': 'FIRE',
+                    'location': 'Mithibai College, Vile Parle West', 'spoken_location': 'Samta Nagar',
+                    'latitude': '19.103000', 'longitude': '72.837000',
+                    'occurred_at': '2026-01-01T10:00:00Z',
+                    'images': [photo('1.jpg'), SimpleUploadedFile('bad.jpg', b'not an image'), photo('2.jpg')],
+                },
+                format='multipart',
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['images_saved'], 2)
+        incident = Incident.objects.get(id=response.json()['incident_id'])
+        self.assertEqual(incident.images.count(), 2)
+        self.assertEqual(incident.location, 'Mithibai College, Vile Parle West')
+        self.assertEqual(incident.sos_details['spoken_location'], 'Samta Nagar')
+        self.assertEqual(incident.happened_at.year, 2026)
+        self.assertEqual(float(incident.latitude), 19.103)
+
     def test_voice_alert_keeps_its_type_and_place(self):
         self._auth(self.student_token)
         response = self.client.post(

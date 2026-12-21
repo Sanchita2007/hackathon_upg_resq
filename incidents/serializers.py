@@ -249,8 +249,16 @@ class IncidentCreateSerializer(serializers.Serializer):
         allow_blank=True,
         default='',
         max_length=255,
-        help_text="Optional place name, e.g. Samta Nagar, Kandivali East",
+        help_text="Optional address of the reporting device",
     )
+    spoken_location = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=255,
+        help_text="Optional landmark the person said, e.g. Samta Nagar, Kandivali East",
+    )
+    occurred_at = serializers.DateTimeField(required=False, allow_null=True)
     latitude = serializers.DecimalField(
         max_digits=9,
         decimal_places=6,

@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
 from django.conf import settings
+from django.utils.dateparse import parse_datetime
 
 
 class Beacon(models.Model):
@@ -219,6 +220,16 @@ class Incident(models.Model):
         verbose_name = "Incident"
         verbose_name_plural = "Incidents"
     
+    @property
+    def sos_details(self):
+        """Extra facts sent with an SOS: spoken_location, occurred_at, coordinates."""
+        signal = self.signals.order_by('created_at').first()
+        return signal.details if signal else {}
+
+    @property
+    def happened_at(self):
+        return parse_datetime(self.sos_details.get('occurred_at') or '') or self.created_at
+
     def __str__(self):
         loc = self.beacon.location_name if self.beacon else (self.location or "GPS/Unknown Location")
         return f"Incident {str(self.id)[:8]} at {loc} - {self.get_status_display()}"
