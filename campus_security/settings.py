@@ -14,6 +14,7 @@ from pathlib import Path
 import os
 import sys
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 
 # Load .env file
 from dotenv import load_dotenv
@@ -28,19 +29,32 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-(^f17f2)(hva#@6k6p7$8k6i6y74aqz6&&6gpb((v574&c0xjc'
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'False') == 'True'
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
-# Render hosts
-ALLOWED_HOSTS = [
-    'resq-server.onrender.com',
-    '*.render.com', 
-    'localhost', 
-    '127.0.0.1'
-]
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'django-insecure-local-dev-only-change-in-production'
+    else:
+        raise ImproperlyConfigured('SECRET_KEY environment variable must be set when DEBUG is False.')
+
+# Render hosts and trusted origins
+IS_RENDER = os.getenv('RENDER', '').lower() == 'true'
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
+
+_allowed_hosts = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+ALLOWED_HOSTS = [host.strip() for host in _allowed_hosts.split(',') if host.strip()]
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+_csrf_trusted_origins = os.getenv('CSRF_TRUSTED_ORIGINS', '')
+CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in _csrf_trusted_origins.split(',') if origin.strip()]
+if RENDER_EXTERNAL_HOSTNAME:
+    _render_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
 
 
 # Application definition
@@ -61,6 +75,7 @@ INSTALLED_APPS = [
     'security',
     'chat',
     'ai_engine',
+    'disasters',
     # Admin UI app
     'adminEnd',
 ]
@@ -76,13 +91,15 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# Security settings for production
-SECURE_SSL_REDIRECT = os.getenv('RENDER', False) == 'True'
-SESSION_COOKIE_SECURE = os.getenv('RENDER', False) == 'True'
-CSRF_COOKIE_SECURE = os.getenv('RENDER', False) == 'True'
-SECURE_HSTS_SECONDS = 31536000 if os.getenv('RENDER', False) == 'True' else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('RENDER', False) == 'True'
-SECURE_HSTS_PRELOAD = os.getenv('RENDER', False) == 'True'
+# Security settings for production (Render terminates TLS at the proxy)
+if IS_RENDER:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = IS_RENDER
+SESSION_COOKIE_SECURE = IS_RENDER
+CSRF_COOKIE_SECURE = IS_RENDER
+SECURE_HSTS_SECONDS = 31536000 if IS_RENDER else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = IS_RENDER
+SECURE_HSTS_PRELOAD = IS_RENDER
 
 ROOT_URLCONF = 'campus_security.urls'
 
@@ -108,12 +125,24 @@ WSGI_APPLICATION = 'campus_security.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+if DATABASE_URL:
+    import dj_database_url
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=IS_RENDER,
+        )
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -198,6 +227,21 @@ REST_FRAMEWORK = {
 ADMINEND_VIEW_ONLY = config('ADMINEND_VIEW_ONLY', default='False')
 ADMINEND_VIEW_ONLY = str(ADMINEND_VIEW_ONLY).lower() in ('1', 'true', 'yes', 'on')
 
+# Disaster persistence, propagation, and dispatch configuration
+DISASTER_MAX_HOPS = int(os.getenv('DISASTER_MAX_HOPS', 10))
+DISASTER_MAX_RECIPIENTS = int(os.getenv('DISASTER_MAX_RECIPIENTS', 500))
+DISASTER_MAX_ORIGIN_DISTANCE_KM = float(os.getenv('DISASTER_MAX_ORIGIN_DISTANCE_KM', 5.0))
+DISASTER_HOP_RADIUS_M = float(os.getenv('DISASTER_HOP_RADIUS_M', 500.0))
+DISASTER_LOCATION_MAX_AGE_MINUTES = int(os.getenv('DISASTER_LOCATION_MAX_AGE_MINUTES', 10))
+DISASTER_LOCATION_MAX_ACCURACY_M = float(os.getenv('DISASTER_LOCATION_MAX_ACCURACY_M', 100.0))
+DISASTER_REPORT_EXPIRY_MINUTES = int(os.getenv('DISASTER_REPORT_EXPIRY_MINUTES', 60))
+DISASTER_REPORT_RATE_LIMIT_COUNT = int(os.getenv('DISASTER_REPORT_RATE_LIMIT_COUNT', 5))
+DISASTER_REPORT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv('DISASTER_REPORT_RATE_LIMIT_WINDOW_SECONDS', 300))
+DISASTER_DISPATCH_MAX_RETRIES = int(os.getenv('DISASTER_DISPATCH_MAX_RETRIES', 3))
+DISASTER_DISPATCH_BACKOFF_BASE_SECONDS = int(os.getenv('DISASTER_DISPATCH_BACKOFF_BASE_SECONDS', 30))
+DISASTER_STUCK_SENDING_TIMEOUT_SECONDS = int(os.getenv('DISASTER_STUCK_SENDING_TIMEOUT_SECONDS', 300))
+DISASTER_ALERT_SENDER = os.getenv('DISASTER_ALERT_SENDER', 'disasters.sender.LoggingAlertSender')
+
 # ---------------------------------------------------------------------------
 # Logging — output everything to stdout so Render captures it in the log tab.
 # ---------------------------------------------------------------------------
@@ -249,6 +293,11 @@ LOGGING = {
             'propagate': False,
         },
         'ai_engine': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'disasters': {
             'handlers': ['console'],
             'level': 'DEBUG',
             'propagate': False,

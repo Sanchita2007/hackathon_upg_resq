@@ -2,14 +2,20 @@ services:
   - type: web
     name: resq-backend
     env: python
-    buildCommand: pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate
     startCommand: gunicorn campus_security.wsgi:application --bind 0.0.0.0:$PORT
     plan: free
     healthCheckPath: /health/
     envVars:
       - key: DEBUG
-        value: "True"
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
       - key: DJANGO_SETTINGS_MODULE
         value: campus_security.settings
+      - key: DISASTER_ALERT_SENDER
+        value: disasters.sender.LoggingAlertSender
     # Media files are stored on the local ephemeral filesystem (fine for hackathon/demo).
     # Images will reset on each new deploy but persist across restarts in the same deploy.

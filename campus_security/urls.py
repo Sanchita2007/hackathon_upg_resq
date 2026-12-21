@@ -28,6 +28,7 @@ urlpatterns = [
     path('admin-panel/', include('adminEnd.urls')),
     path('api/auth/', include('accounts.urls')),
     path('api/devices/', include('devices_urls')),
+    path('api/disasters/', include('disasters.urls')),
     path('api/', include('incidents.urls')),
     path('api/', include('security.urls')),
     path('api/', include('chat.urls')),
