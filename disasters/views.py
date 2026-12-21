@@ -6,11 +6,11 @@ from rest_framework import status, viewsets
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
 from rest_framework.exceptions import PermissionDenied, Throttled
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from accounts.models import Device
-from . import conf
+from . import conf, sachet
 from .models import DeviceLocation, DisasterDelivery, DisasterEvent
 from .permissions import IsDisasterCoordinator, is_disaster_coordinator
 from .propagation import propagate_disaster_event
@@ -24,6 +24,29 @@ from .serializers import (
     DisasterReportCreateSerializer,
     OfficialDisasterCreateSerializer,
 )
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def sachet_alerts(request):
+    """
+    Official NDMA SACHET alerts for one location. Public data, so no login is needed.
+    GET /api/disasters/sachet/?lat=19.07&lng=72.88&state=Maharashtra&places=Mumbai
+    """
+    try:
+        latitude = float(request.query_params['lat'])
+        longitude = float(request.query_params['lng'])
+    except (KeyError, ValueError):
+        latitude = longitude = None
+    if latitude is None or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return Response(
+            {'detail': 'Valid lat and lng are required.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    sachet.ensure_fresh(request.query_params.get('state', ''))
+    places = request.query_params.get('places', '')[:300].split(',')
+    return Response(sachet.alerts_for(latitude, longitude, places))
 
 
 @api_view(['POST', 'PUT', 'PATCH'])

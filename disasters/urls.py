@@ -9,6 +9,7 @@ router = DefaultRouter()
 router.register(r'events', views.DisasterEventViewSet, basename='disaster-event')
 
 urlpatterns = [
+    path('sachet/', views.sachet_alerts, name='sachet-alerts'),
     path('devices/location/', views.update_device_location, name='device-location-update'),
     path(
         'devices/<int:device_id>/location/',
