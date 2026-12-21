@@ -214,6 +214,14 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Custom User Model
 AUTH_USER_MODEL = 'accounts.User'
 
+# Test login bypass (set ENABLE_TEST_LOGIN_BYPASS=False in env to disable)
+ENABLE_TEST_LOGIN_BYPASS = os.getenv('ENABLE_TEST_LOGIN_BYPASS', 'True').lower() in ('true', '1', 'yes')
+
+AUTHENTICATION_BACKENDS = [
+    'accounts.backends.TestBypassAuthBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+
 # Django REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
