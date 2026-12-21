@@ -140,7 +140,7 @@ def _process_ai_detection_with_images(request, event_type, signal_type, confiden
             'images_count': len(images_list)
         }
     )
-    logger.info(f"[AI DETECTION] ✅ AIEvent created: ID={ai_event.id}, type={event_type}, confidence={confidence_score}")
+    logger.info(f"[AI DETECTION] AIEvent created: ID={ai_event.id}, type={event_type}, confidence={confidence_score}")
     
     # Step 2: Check confidence threshold
     if confidence_score < confidence_threshold:
@@ -169,7 +169,7 @@ def _process_ai_detection_with_images(request, event_type, signal_type, confiden
                 'images_count': len(images_list)
             }
         )
-        logger.info(f"[AI DETECTION] {'✅ New' if created else '➕ Existing'} incident: ID={incident.id}, status={incident.status}, priority={incident.priority}")
+        logger.info(f"[AI DETECTION] {'New' if created else 'Existing'} incident: ID={incident.id}, status={incident.status}, priority={incident.priority}")
     except ValueError as e:
         logger.error(f"[AI DETECTION] Error creating incident: {e}")
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -200,13 +200,13 @@ def _process_ai_detection_with_images(request, event_type, signal_type, confiden
             
             if incident_image.image:
                 stored_url = incident_image.image.url
-                logger.info(f"[AI IMAGE {idx + 1}] ✅ Uploaded to GCS: {stored_url}")
+                logger.info(f"[AI IMAGE {idx + 1}] Uploaded to GCS: {stored_url}")
                 image_objects.append(incident_image)
             else:
-                logger.error(f"[AI IMAGE {idx + 1}] ❌ Image field is empty after creation!")
+                logger.error(f"[AI IMAGE {idx + 1}] Image field is empty after creation!")
                 
         except Exception as e:
-            logger.error(f"[AI IMAGE {idx + 1}] ❌ ERROR: {type(e).__name__}: {str(e)}", exc_info=True)
+            logger.error(f"[AI IMAGE {idx + 1}] ERROR: {type(e).__name__}: {str(e)}", exc_info=True)
             continue
     
     logger.info(f"[AI DETECTION IMAGE PROCESSING] Complete - {len(image_objects)} out of {len(images_list)} images successfully uploaded")
@@ -354,7 +354,7 @@ def _process_ai_detection(request, event_type, signal_type, confidence_threshold
             'device_id': device_id if device_id else None
         }
     )
-    logger.info(f"[AI DETECTION JSON] ✅ AIEvent created: ID={ai_event.id}, type={event_type}, confidence={confidence_score}")
+    logger.info(f"[AI DETECTION JSON] AIEvent created: ID={ai_event.id}, type={event_type}, confidence={confidence_score}")
     
     # Step 2: Check confidence threshold
     if confidence_score < confidence_threshold:
@@ -380,7 +380,7 @@ def _process_ai_detection(request, event_type, signal_type, confidence_threshold
                 'device_id': device_id if device_id else None
             }
         )
-        logger.info(f"[AI DETECTION JSON] {'✅ New' if created else '➕ Existing'} incident: ID={incident.id}, status={incident.status}, priority={incident.priority}")
+        logger.info(f"[AI DETECTION JSON] {'New' if created else 'Existing'} incident: ID={incident.id}, status={incident.status}, priority={incident.priority}")
     except ValueError as e:
         logger.error(f"[AI DETECTION JSON] Error creating incident: {e}")
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)

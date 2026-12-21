@@ -248,7 +248,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 # Read raw bytes from the uploaded part
                 image_file.seek(0)
                 raw_bytes = image_file.read()
-                print(f"  ✅ Read {len(raw_bytes)} bytes from file")
+                print(f"  Read {len(raw_bytes)} bytes from file")
 
                 # -------------------------------------------------------
                 # Base64 detection & decoding
@@ -265,13 +265,13 @@ class IncidentViewSet(viewsets.ModelViewSet):
                     is_base64 = not (is_jpeg or is_png)
 
                 if is_base64:
-                    print(f"  ℹ️  Detected base64-encoded image (React Native format). Decoding...")
+                    print(f"  Detected base64-encoded image (React Native format). Decoding...")
                     try:
                         # Strip any surrounding whitespace / newlines that may have
                         # been added by the manual multipart builder
                         b64_str = raw_bytes.strip()
                         decoded_bytes = base64.b64decode(b64_str)
-                        print(f"  ✅ Decoded {len(decoded_bytes)} bytes from base64")
+                        print(f"  Decoded {len(decoded_bytes)} bytes from base64")
 
                         # Wrap in a Django-compatible file object
                         file_name = image_file.name or f"photo_{idx+1}.jpg"
@@ -286,13 +286,13 @@ class IncidentViewSet(viewsets.ModelViewSet):
                             charset=None
                         )
                     except Exception as b64_err:
-                        print(f"  ⚠️  base64 decode failed ({b64_err}), using raw bytes as-is")
+                        print(f"  base64 decode failed ({b64_err}), using raw bytes as-is")
                         # Fall back: reset the original file pointer and use as-is
                         image_file.seek(0)
                 else:
                     # Already binary — reset pointer and proceed normally
                     image_file.seek(0)
-                    print(f"  ✅ Image is binary (no base64 decoding needed)")
+                    print(f"  Image is binary (no base64 decoding needed)")
 
                 # Save to storage via Django's storage system
                 print(f"  [→] Saving image to storage...")
@@ -309,26 +309,26 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 if incident_image.image:
                     try:
                         stored_url = incident_image.image.url
-                        print(f"  ✅ Image {idx + 1} saved successfully!")
+                        print(f"  Image {idx + 1} saved successfully!")
                         print(f"     ID: {incident_image.id}")
                         print(f"     File path: {incident_image.image.name}")
                         print(f"     URL: {stored_url}")
                         image_objects.append(incident_image)
                     except Exception as url_error:
-                        print(f"  ⚠️  Image saved but URL generation failed: {url_error}")
+                        print(f"  Image saved but URL generation failed: {url_error}")
                         image_objects.append(incident_image)
                 else:
-                    print(f"  ❌ Image {idx + 1}: No image file after save")
+                    print(f"  Image {idx + 1}: No image file after save")
 
             except Exception as e:
-                print(f"\n  ❌ ERROR saving image {idx + 1}:")
+                print(f"\n  ERROR saving image {idx + 1}:")
                 print(f"     Error: {str(e)}")
                 import traceback
                 print(f"     Traceback:")
                 for line in traceback.format_exc().split('\n'):
                     if line:
                         print(f"     {line}")
-                print(f"  ⚠️  Skipping this image and continuing...")
+                print(f"  Skipping this image and continuing...")
                 continue
         
         print(f"\n[IMAGE UPLOAD] Summary:")

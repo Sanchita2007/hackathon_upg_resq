@@ -50,6 +50,48 @@ html, body {
   color: #e2e8f0;
 }
 
+/* Subtle card-header and surface support in light and dark modes */
+.card-header {
+  background-color: #f9fafb;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-theme="dark"] .card-header {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+  border-bottom-color: #2d3748 !important;
+  color: #f0f0f0 !important;
+}
+
+.list-group-item {
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .list-group-item {
+  background-color: transparent !important;
+  border-color: #2d3748 !important;
+  color: #e2e8f0 !important;
+}
+
+.dropdown-menu {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+[data-theme="dark"] .dropdown-menu {
+  background-color: #16213e;
+  border-color: #2d3748;
+}
+
+[data-theme="dark"] .dropdown-item {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .dropdown-item:hover {
+  background-color: rgba(168, 85, 247, 0.15);
+  color: #ffffff;
+}
+
 /* Navbar */
 .navbar {
   background: #ffffff;
@@ -92,6 +134,11 @@ html, body {
   font-weight: 600;
   border-bottom: 2px solid var(--primary);
   padding-bottom: 0.35rem !important;
+}
+
+[data-theme="dark"] .navbar .nav-link.active {
+  color: #a78bfa !important;
+  border-bottom-color: #a78bfa;
 }
 
 /* Container */
@@ -142,6 +189,19 @@ html, body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+}
+
+.kpi-icon {
+  font-size: 1.5rem;
+  opacity: 0.75;
+}
+
+.page-header {
+  margin-bottom: 1.75rem;
+}
+
+.page-header h1 {
+  margin-bottom: 0.25rem;
 }
 
 /* Headings */

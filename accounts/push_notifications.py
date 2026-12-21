@@ -182,7 +182,7 @@ class PushNotificationService:
                     ])
                 
                 logger.info(
-                    f"[PUSH] ✅ Notification sent to {str(recipient.id)[:8]} "
+                    f"[PUSH] Notification sent to {str(recipient.id)[:8]} "
                     f"(attempt {attempt + 1}/{max_retries + 1})"
                 )
                 success = True
@@ -223,7 +223,7 @@ class PushNotificationService:
                 guard_alert.save(update_fields=['push_notification_error'])
             
             logger.error(
-                f"[PUSH] ❌ Failed after {max_retries + 1} attempts for {str(recipient.id)[:8]}: {last_error}"
+                f"[PUSH] Failed after {max_retries + 1} attempts for {str(recipient.id)[:8]}: {last_error}"
             )
         
         return success
@@ -303,7 +303,7 @@ class PushNotificationService:
         if not expo_tokens:
             return
 
-        title = "\U0001f6a8 Incoming Alert"
+        title = "Incoming Emergency Alert"
         body = f"{priority} - {location}"
         data = {
             "type": "GUARD_ALERT",
@@ -365,8 +365,8 @@ class PushNotificationService:
             message = {
                 "to": token,
                 "sound": "default",
-                "title": "✅ Assignment Confirmed",
-                "body": "You are assigned to an incident",
+                "title": "Response Confirmed",
+                "body": "You are assigned to an active emergency",
                 "data": {
                     "type": "ASSIGNMENT_CONFIRMED",
                     "incident_id": str(incident_id),
@@ -378,8 +378,8 @@ class PushNotificationService:
         if len(messages) == 1:
             PushNotificationService.send_notification(
                 expo_tokens[0],
-                "✅ Assignment Confirmed",
-                "You are assigned to an incident",
+                "Response Confirmed",
+                "You are assigned to an active emergency",
                 messages[0].get("data"),
             )
         else:
@@ -414,7 +414,7 @@ class PushNotificationService:
             message = {
                 "to": token,
                 "sound": "default",
-                "title": "💬 New Message",
+                "title": "New Message",
                 "body": f"{sender_name}: {preview}",
                 "data": {
                     "type": "NEW_CHAT_MESSAGE",
@@ -428,7 +428,7 @@ class PushNotificationService:
         if len(messages) == 1:
             PushNotificationService.send_notification(
                 expo_tokens[0],
-                "💬 New Message",
+                "New Message",
                 f"{sender_name}: {preview}",
                 messages[0].get("data"),
             )
@@ -459,7 +459,7 @@ class PushNotificationService:
             message = {
                 "to": token,
                 "sound": "default",
-                "title": "⚠️ Incident Escalated",
+                "title": "Emergency Escalated",
                 "body": f"Priority raised to {new_priority}",
                 "data": {
                     "type": "INCIDENT_ESCALATED",
@@ -473,7 +473,7 @@ class PushNotificationService:
         if len(messages) == 1:
             PushNotificationService.send_notification(
                 expo_tokens[0],
-                "⚠️ Incident Escalated",
+                "Emergency Escalated",
                 f"Priority raised to {new_priority}",
                 messages[0].get("data"),
                 priority="high",

@@ -10,7 +10,7 @@ import json
 
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 
 from incidents.models import Incident, IncidentEvent, Beacon, BeaconProximity
 from security.models import GuardAlert, GuardAssignment, GuardProfile
@@ -100,7 +100,13 @@ def incident_list(request):
     priority_filter = request.GET.get('priority')
 
     if q:
-        qs = qs.filter(beacon__location_name__icontains=q) | qs.filter(id__icontains=q)
+        qs = qs.filter(
+            Q(location__icontains=q)
+            | Q(beacon__location_name__icontains=q)
+            | Q(report_type__icontains=q)
+            | Q(description__icontains=q)
+            | Q(id__icontains=q)
+        )
     if status_filter:
         qs = qs.filter(status=status_filter)
     if priority_filter:
@@ -133,8 +139,6 @@ def incident_detail(request, incident_id):
                 messages.error(request, 'Resolution notes are required to resolve an incident.')
             else:
                 from incidents.services import validate_status_transition, log_incident_event
-                from security.models import GuardAssignment
-                from django.utils import timezone
 
                 if not validate_status_transition(incident.status, Incident.Status.RESOLVED):
                     messages.error(request, f'Cannot resolve incident in {incident.status} status')
@@ -193,10 +197,10 @@ def incident_detail(request, incident_id):
                                 details={'assignment_id': assignment.id}
                             )
 
-                            messages.success(request, f'Guard {guard_user.full_name} assigned to incident')
+                            messages.success(request, f'Responder {guard_user.full_name} notified and assigned')
                             return redirect('adminEnd:incident_detail', incident_id=incident.id)
                     except IntegrityError:
-                        messages.error(request, 'Could not assign guard — guard may already have an active assignment or incident already assigned')
+                        messages.error(request, 'Could not assign responder — responder may already have an active assignment or incident already assigned')
 
         # Handle unassign action
         if 'unassign' in request.POST:
@@ -220,7 +224,7 @@ def incident_detail(request, incident_id):
                     details={'assignment_id': active_assign.id}
                 )
 
-                messages.success(request, 'Assignment removed')
+                messages.success(request, 'Dispatch assignment cleared')
                 return redirect('adminEnd:incident_detail', incident_id=incident.id)
 
     # Gather related objects
@@ -549,10 +553,10 @@ def toggle_guard_availability(request, user_id):
     try:
         profile = user.guard_profile
     except Exception:
-        messages.error(request, 'Guard profile not found')
+        messages.error(request, 'Responder profile not found')
         return redirect('adminEnd:guard_list')
 
     profile.is_available = not profile.is_available
     profile.save(update_fields=['is_available'])
-    messages.success(request, f"Guard availability set to {profile.is_available}")
+    messages.success(request, f"Responder availability set to {'Available' if profile.is_available else 'Unavailable'}")
     return redirect('adminEnd:guard_list')

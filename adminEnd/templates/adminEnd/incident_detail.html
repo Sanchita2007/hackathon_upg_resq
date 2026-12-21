@@ -1,114 +1,227 @@
 {% extends 'adminEnd/base.html' %}
 {% block content %}
-<h1>Incident {{ incident.id }}</h1>
-<div class="row">
-  <div class="col-md-8">
-    <dl class="row">
-      <dt class="col-sm-3">Status</dt><dd class="col-sm-9">{{ incident.get_status_display }}</dd>
-      <dt class="col-sm-3">Priority</dt><dd class="col-sm-9">{{ incident.get_priority_display }}</dd>
-      <dt class="col-sm-3">Beacon</dt><dd class="col-sm-9">{{ incident.beacon.location_name }} ({{ incident.beacon.building }})</dd>
-      <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ incident.description }}</dd>
-      <dt class="col-sm-3">Created At</dt><dd class="col-sm-9">{{ incident.created_at }}</dd>
-      <dt class="col-sm-3">Resolved At</dt><dd class="col-sm-9">{{ incident.resolved_at }}</dd>
-    </dl>
-
-    <h4>Signals</h4>
-    <ul>
-      {% for s in signals %}
-      <li>{{ s.get_signal_type_display }} — {{ s.created_at }} {% if s.source_user %}by {{ s.source_user.full_name }}{% endif %}</li>
-      {% empty %}<li>No signals</li>{% endfor %}
-    </ul>
-
-    <h4>Event Timeline</h4>
-    <ul>
-      {% for e in events %}
-      <li>{{ e.get_event_type_display }} — {{ e.created_at }} — {{ e.actor }}</li>
-      {% empty %}<li>No events</li>{% endfor %}
-    </ul>
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+  <div>
+    <a href="{% url 'adminEnd:incident_list' %}" class="text-decoration-none text-muted small d-inline-block mb-2">
+      <i class="bi bi-arrow-left me-1"></i>Back to Emergencies
+    </a>
+    <h1 class="mb-0">Emergency {{ incident.id|truncatechars:14 }}</h1>
   </div>
-  <div class="col-md-4">
-    <h4>Images</h4>
-    {% if gcs_credentials_missing %}
-      <div class="alert alert-warning">Could not load images from cloud storage because credentials are not configured. Images will show placeholders.</div>
+  <div>
+    {% if incident.status == 'CREATED' %}
+      <span class="badge bg-info">Reported</span>
+    {% elif incident.status == 'ASSIGNED' %}
+      <span class="badge bg-warning text-dark">Authorities Notified</span>
+    {% elif incident.status == 'IN_PROGRESS' %}
+      <span class="badge" style="background-color: #f59e0b; color: white;">In Progress</span>
+    {% elif incident.status == 'RESOLVED' %}
+      <span class="badge bg-success">Resolved</span>
     {% endif %}
-    <div class="d-grid gap-2">
-      {% if images_info %}
-        {% for img in images_info %}
-          <div class="card mb-2">
-            {% if img.url %}
-              <img src="{{ img.url }}" class="card-img-top" alt="img"/>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-info-circle me-2 text-primary"></i>Emergency Details</h5>
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-3 text-muted">Status</dt>
+          <dd class="col-sm-9">{{ incident.get_status_display }}</dd>
+
+          <dt class="col-sm-3 text-muted">Priority</dt>
+          <dd class="col-sm-9">{{ incident.get_priority_display }}</dd>
+
+          {% if incident.report_type %}
+          <dt class="col-sm-3 text-muted">Category</dt>
+          <dd class="col-sm-9">{{ incident.report_type }}</dd>
+          {% endif %}
+
+          <dt class="col-sm-3 text-muted">Location</dt>
+          <dd class="col-sm-9">
+            {% if incident.location %}
+              {{ incident.location }}
+            {% elif incident.beacon %}
+              {{ incident.beacon.location_name }}{% if incident.beacon.building %} ({{ incident.beacon.building }}){% endif %}
             {% else %}
-              <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height:180px;">
-                <div class="text-muted">Image unavailable</div>
-              </div>
+              Not specified
             {% endif %}
-            <div class="card-body">
-              <p class="card-text">{{ img.description }}</p>
-            </div>
-          </div>
-        {% endfor %}
-      {% else %}
-        <p>No images</p>
-      {% endif %}
+            {% if incident.latitude and incident.longitude %}
+              <div class="small text-muted mt-1"><i class="bi bi-geo-alt me-1"></i>{{ incident.latitude }}, {{ incident.longitude }}</div>
+            {% endif %}
+          </dd>
+
+          <dt class="col-sm-3 text-muted">Description</dt>
+          <dd class="col-sm-9">{{ incident.description|default:"No description provided" }}</dd>
+
+          <dt class="col-sm-3 text-muted">Reported At</dt>
+          <dd class="col-sm-9">{{ incident.created_at|date:"M d, Y H:i" }}</dd>
+
+          <dt class="col-sm-3 text-muted">Resolved At</dt>
+          <dd class="col-sm-9 mb-0">{{ incident.resolved_at|date:"M d, Y H:i"|default:"Pending" }}</dd>
+        </dl>
+      </div>
     </div>
 
-    <h4 class="mt-4">Current Assignment</h4>
-    {% if incident.current_assigned_guard %}
-      <p>Assigned to <strong>{{ incident.current_assigned_guard.full_name }}</strong> ({{ incident.current_assigned_guard.email }})</p>
-      {% if not adminend_view_only %}
-        <form method="post" class="mb-3">
-          {% csrf_token %}
-          <button name="unassign" value="1" class="btn btn-danger btn-sm">Unassign</button>
-        </form>
-      {% else %}
-        <button class="btn btn-sm btn-outline-secondary" disabled>Unassign (view-only)</button>
-      {% endif %}
-    {% else %}
-      <p>No active assignment</p>
-    {% endif %}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-activity me-2 text-primary"></i>Incoming Signals</h5>
+      </div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          {% for s in signals %}
+          <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+            <div>
+              <span class="fw-600">{{ s.get_signal_type_display }}</span>
+              {% if s.source_user %}
+                <span class="text-muted small ms-2">by {{ s.source_user.full_name }}</span>
+              {% endif %}
+            </div>
+            <small class="text-muted">{{ s.created_at|date:"M d, H:i" }}</small>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-muted py-3">No signals recorded</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
 
-    <h4 class="mt-2">Assign Guard</h4>
-    {% if not adminend_view_only %}
-      <form method="post" class="mb-3">
-        {% csrf_token %}
-        <div class="input-group">
-          <select name="guard_id" class="form-select">
-            <option value="">Select guard...</option>
-            {% for g in available_guards %}
-              <option value="{{ g.id }}">{{ g.full_name }} ({{ g.email }})</option>
+    <div class="card border-0 shadow-sm">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-clock-history me-2 text-primary"></i>Response Timeline</h5>
+      </div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          {% for e in events %}
+          <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+            <div>
+              <span class="fw-600">{{ e.get_event_type_display }}</span>
+              {% if e.actor %}
+                <span class="text-muted small ms-2">by {{ e.actor }}</span>
+              {% endif %}
+            </div>
+            <small class="text-muted">{{ e.created_at|date:"M d, H:i" }}</small>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-muted py-3">No timeline events recorded</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-images me-2 text-primary"></i>Attached Media</h5>
+      </div>
+      <div class="card-body">
+        {% if gcs_credentials_missing %}
+          <div class="alert alert-warning small">Could not load images from cloud storage because credentials are not configured.</div>
+        {% endif %}
+        <div class="d-grid gap-3">
+          {% if images_info %}
+            {% for img in images_info %}
+              <div class="card border-0 shadow-sm">
+                {% if img.url %}
+                  <img src="{{ img.url }}" class="card-img-top" alt="Emergency evidence"/>
+                {% else %}
+                  <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height:180px;">
+                    <div class="text-muted small"><i class="bi bi-image me-1"></i>Image unavailable</div>
+                  </div>
+                {% endif %}
+                {% if img.description %}
+                <div class="card-body py-2">
+                  <p class="card-text small text-muted mb-0">{{ img.description }}</p>
+                </div>
+                {% endif %}
+              </div>
             {% endfor %}
-          </select>
-          <button name="assign" value="1" class="btn btn-primary">Assign</button>
+          {% else %}
+            <p class="text-muted mb-0 small">No media attached</p>
+          {% endif %}
         </div>
-      </form>
-    {% else %}
-      <div class="text-muted mb-3">Assigning guards is disabled in view-only mode.</div>
-    {% endif %}
+      </div>
+    </div>
 
-    <h4 class="mt-4">Admin Actions</h4>
-    {% if incident.status != 'RESOLVED' %}
-      {% if not adminend_view_only %}
-        <form method="post">
-          {% csrf_token %}
-          <div class="mb-3">
-            <label class="form-label">Resolution Notes</label>
-            <textarea name="resolution_notes" class="form-control" rows="3"></textarea>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Resolution Type</label>
-            <select name="resolution_type" class="form-select">
-              <option value="RESOLVED_BY_GUARD">Resolved by Guard</option>
-              <option value="ESCALATED_TO_ADMIN">Escalated to Admin</option>
-            </select>
-          </div>
-          <button name="resolve" value="1" class="btn btn-success">Mark Resolved</button>
-        </form>
-      {% else %}
-        <div class="alert alert-secondary">Resolving incidents is disabled in view-only mode.</div>
-      {% endif %}
-    {% else %}
-      <div class="alert alert-success">This incident is resolved.</div>
-    {% endif %}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-shield-check me-2 text-primary"></i>Authority Dispatch</h5>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-info small mb-3">
+          <i class="bi bi-check-circle me-1"></i>Help is coming. Respective authorities have been notified.
+        </div>
+
+        {% if incident.current_assigned_guard %}
+          <p class="small mb-2">
+            Assigned Unit: <strong>{{ incident.current_assigned_guard.full_name }}</strong>
+            <span class="text-muted">({{ incident.current_assigned_guard.email }})</span>
+          </p>
+          {% if not adminend_view_only %}
+            <form method="post" class="mb-3">
+              {% csrf_token %}
+              <button name="unassign" value="1" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle me-1"></i>Clear Assignment</button>
+            </form>
+          {% else %}
+            <button class="btn btn-sm btn-outline-secondary mb-3" disabled>Clear Assignment (view-only)</button>
+          {% endif %}
+        {% else %}
+          <p class="text-muted small mb-3">Awaiting specific unit assignment.</p>
+        {% endif %}
+
+        {% if not adminend_view_only %}
+          <form method="post">
+            {% csrf_token %}
+            <label class="form-label small fw-600">Assign Authority Unit</label>
+            <div class="input-group">
+              <select name="guard_id" class="form-select">
+                <option value="">Select authority...</option>
+                {% for g in available_guards %}
+                  <option value="{{ g.id }}">{{ g.full_name }} ({{ g.email }})</option>
+                {% endfor %}
+              </select>
+              <button name="assign" value="1" class="btn btn-primary">Assign</button>
+            </div>
+          </form>
+        {% else %}
+          <div class="text-muted small">Dispatch actions are disabled in view-only mode.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header p-3">
+        <h5 class="mb-0 fw-700"><i class="bi bi-check2-square me-2 text-primary"></i>Resolution</h5>
+      </div>
+      <div class="card-body">
+        {% if incident.status != 'RESOLVED' %}
+          {% if not adminend_view_only %}
+            <form method="post">
+              {% csrf_token %}
+              <div class="mb-3">
+                <label class="form-label small fw-600">Resolution Notes</label>
+                <textarea name="resolution_notes" class="form-control" rows="3" placeholder="Summarize response outcome..."></textarea>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-600">Resolution Type</label>
+                <select name="resolution_type" class="form-select">
+                  <option value="RESOLVED_BY_GUARD">Resolved by Response Authority</option>
+                  <option value="ESCALATED_TO_ADMIN">Escalated to Command Center</option>
+                </select>
+              </div>
+              <button name="resolve" value="1" class="btn btn-success w-100"><i class="bi bi-check-lg me-1"></i>Mark Resolved</button>
+            </form>
+          {% else %}
+            <div class="alert alert-secondary small mb-0">Resolving emergencies is disabled in view-only mode.</div>
+          {% endif %}
+        {% else %}
+          <div class="alert alert-success small mb-0"><i class="bi bi-check-circle-fill me-1"></i>This emergency has been resolved.</div>
+        {% endif %}
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

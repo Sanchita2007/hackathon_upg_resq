@@ -191,3 +191,54 @@ class AdminEndSmokeTests(TestCase):
         r = self.client.post(detail_url, {'delete_proximity': '1', 'proximity_id': prox.id})
         self.assertEqual(r.status_code, 302)
         self.assertFalse(BeaconProximity.objects.filter(id=prox.id).exists())
+
+    def test_disaster_ui_copy_and_no_beacon_nav(self):
+        from incidents.models import Incident
+
+        incident = Incident.objects.create(
+            location='Sector 4 Relief Camp',
+            description='Flooding reported',
+            latitude='18.520400',
+            longitude='73.856700',
+        )
+        self.client.login(email='admin@example.com', password='pass')
+
+        dash = self.client.get(reverse('adminEnd:dashboard'))
+        self.assertEqual(dash.status_code, 200)
+        self.assertNotContains(dash, 'admin-panel/beacons/')
+        self.assertContains(dash, 'Authorities On Duty')
+        self.assertContains(dash, 'Sector 4 Relief Camp')
+
+        guards_page = self.client.get(reverse('adminEnd:guard_list'))
+        self.assertEqual(guards_page.status_code, 200)
+        self.assertContains(guards_page, 'Authorities')
+        self.assertNotContains(guards_page, 'Current Beacon')
+
+        detail_page = self.client.get(reverse('adminEnd:incident_detail', kwargs={'incident_id': incident.id}))
+        self.assertEqual(detail_page.status_code, 200)
+        self.assertContains(detail_page, 'Help is coming. Respective authorities have been notified.')
+        self.assertNotContains(detail_page, '<dt class="col-sm-3">Beacon</dt>')
+
+    def test_status_poll_returns_authorities_notified_message(self):
+        from rest_framework.authtoken.models import Token
+        from rest_framework.test import APIClient
+        from incidents.models import Incident, IncidentSignal
+
+        incident = Incident.objects.create(
+            location='Central District',
+            description='Emergency SOS',
+        )
+        IncidentSignal.objects.create(
+            incident=incident,
+            signal_type=IncidentSignal.SignalType.STUDENT_SOS,
+            source_user=self.student_user,
+        )
+        token, _ = Token.objects.get_or_create(user=self.student_user)
+        api_client = APIClient()
+        api_client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        resp = api_client.get(f'/api/incidents/{incident.id}/status_poll/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp.json()['guard_status']['message'],
+            'Help is coming. Respective authorities have been notified.',
+        )
