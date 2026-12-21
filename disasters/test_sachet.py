@@ -40,7 +40,8 @@ class SachetTests(SimpleTestCase):
         sachet._states.clear()
         sachet._feeds.clear()
         sachet._alerts.clear()
-        sachet._status.update(running=False, fetched_at=None, next_at=0.0, ok=False, partial=False)
+        sachet._status.update(running=False, fetched_at=None, next_at=0.0, ok=False, partial=False,
+                              via=None, error=None)
         self.caps = {}
         self.polygon = f'<alert><polygon>{SQUARE}</polygon></alert>'
         self.etags = []
@@ -70,7 +71,7 @@ class SachetTests(SimpleTestCase):
 
     def test_only_alerts_covering_the_location(self):
         self.caps = {'1': cap('1')}
-        self.assertFalse(sachet.refresh())
+        self.assertEqual(sachet.refresh(), ('ndma', False, None))
         self.assertEqual(self.ids(), ['1'])
         self.assertEqual(self.ids((28.61, 77.20), places=['Mumbai']), [])
         self.assertEqual(sachet.alerts_for(*MUMBAI)['active'][0]['headline'], 'en-IN headline')
@@ -84,11 +85,11 @@ class SachetTests(SimpleTestCase):
         }
         sachet.refresh()
         self.assertEqual(self.ids(), ['4'])
-        self.assertEqual(self.ids(key='recent'), ['1'])
+        self.assertEqual(self.ids(key='recent', places=['Mumbai']), ['1'])
 
     def test_name_match_when_polygon_is_missing(self):
         self.caps, self.polygon = {'1': cap('1')}, None
-        self.assertTrue(sachet.refresh())
+        sachet.refresh()
         self.assertEqual(self.ids(places=['Mumbai']), ['1'])
         self.assertEqual(self.ids(places=['Pune', '']), [])
 
@@ -102,11 +103,41 @@ class SachetTests(SimpleTestCase):
     def test_failed_feed_is_reported_and_keeps_old_alerts(self):
         self.caps = {'1': cap('1')}
         sachet._refresh_in_background()
-        with patch.object(sachet, '_load_feed', side_effect=requests.ConnectionError):
+        with patch.object(sachet, '_get', side_effect=requests.ConnectionError):
             sachet._refresh_in_background()
         result = sachet.alerts_for(*MUMBAI)
         self.assertFalse(result['available'])
         self.assertEqual(len(result['active']), 1)
+
+    def test_mirror_is_used_when_ndma_is_unreachable(self):
+        now = timezone.localtime()
+        payload = {'data': [{
+            'id': 'M1', 'sender': 'Uttar-Pradesh-SDMA', 'sent': now.isoformat(), 'status': 'Actual',
+            'msgType': 'Update', 'references': ['IMD,OLD,x'], 'source_url': sachet.HOST + 'x',
+            'info': [{'language': 'en-IN', 'event': 'Dense Fog', 'severity': 'Severe',
+                      'onset': now.isoformat(), 'expires': (now + timedelta(hours=5)).isoformat(),
+                      'headline': 'Dense fog', 'areas': [{
+                          'areaDesc': '10 districts of Uttar Pradesh',
+                          'lgd': {'districts': [{'name': 'Meerut'}]}}]}],
+        }]}
+
+        def get(url, etag=None):
+            if url != sachet.MIRROR_URL:
+                raise requests.exceptions.SSLError('blocked')
+            response = FakeResponse('')
+            response.json = lambda: payload
+            return response
+
+        with patch.object(sachet, '_get', side_effect=get):
+            sachet._refresh_in_background()
+        meerut = sachet.alerts_for(28.98, 77.7, ['Meerut'], 'Uttar Pradesh')
+        self.assertTrue(meerut['available'])
+        self.assertEqual((meerut['via'], meerut['error']), ('mirror', 'SSLError'))
+        self.assertEqual([len(meerut['active']), meerut['wider']], [1, []])
+        lucknow = sachet.alerts_for(26.85, 80.95, ['Lucknow'], 'Uttar Pradesh')
+        self.assertEqual((lucknow['scope'], len(lucknow['wider'])), ('state', 1))
+        mumbai = sachet.alerts_for(*MUMBAI, ['Mumbai'], 'Maharashtra')
+        self.assertEqual((mumbai['active'], mumbai['scope'], len(mumbai['wider'])), ([], 'india', 1))
 
     def test_endpoint(self):
         with patch.object(sachet, 'ensure_fresh') as ensure_fresh:

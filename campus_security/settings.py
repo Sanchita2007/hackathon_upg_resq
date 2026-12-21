@@ -248,6 +248,8 @@ DISASTER_REPORT_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv('DISASTER_REPORT_RATE_
 DISASTER_DISPATCH_MAX_RETRIES = int(os.getenv('DISASTER_DISPATCH_MAX_RETRIES', 3))
 DISASTER_DISPATCH_BACKOFF_BASE_SECONDS = int(os.getenv('DISASTER_DISPATCH_BACKOFF_BASE_SECONDS', 30))
 DISASTER_STUCK_SENDING_TIMEOUT_SECONDS = int(os.getenv('DISASTER_STUCK_SENDING_TIMEOUT_SECONDS', 300))
+# Show state, then all-India SACHET alerts when none cover the user's location
+SACHET_WIDEN_AREA = os.getenv('SACHET_WIDEN_AREA', 'true').lower() in ('1', 'true', 'yes', 'on')
 DISASTER_ALERT_SENDER = os.getenv('DISASTER_ALERT_SENDER', 'disasters.sender.LoggingAlertSender')
 
 # Phase 2 SOS active alert polling configuration

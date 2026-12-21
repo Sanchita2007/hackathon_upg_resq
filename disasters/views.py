@@ -44,9 +44,10 @@ def sachet_alerts(request):
             {'detail': 'Valid lat and lng are required.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    sachet.ensure_fresh(request.query_params.get('state', ''))
+    state = request.query_params.get('state', '')[:60]
+    sachet.ensure_fresh(state)
     places = request.query_params.get('places', '')[:300].split(',')
-    return Response(sachet.alerts_for(latitude, longitude, places))
+    return Response(sachet.alerts_for(latitude, longitude, places, state))
 
 
 @api_view(['POST', 'PUT', 'PATCH'])

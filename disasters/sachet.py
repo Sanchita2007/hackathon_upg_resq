@@ -3,6 +3,9 @@ Official alerts from NDMA's SACHET feed (CAP 1.2), matched to one location.
 
 The feed is refreshed on a background thread and kept in memory. Requests only read
 that memory, so a slow NDMA server never holds up SOS or alert polling.
+
+NDMA refuses or drops connections from some hosting providers. When its feed cannot be
+loaded, the same alerts are read from a public JSON mirror instead.
 """
 import logging
 import re
@@ -14,12 +17,14 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 import requests
+from django.conf import settings
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
 HOST = 'https://sachet.ndma.gov.in/'
 RSS_URL = HOST + 'cap_public_website/rss/rss_{}.xml'
+MIRROR_URL = 'https://india-disaster-alerts-api.vercel.app/v1/alerts/active'
 # States whose feed name is simply the lower-case state name. The all-India feed covers the rest.
 STATE_FEEDS = {
     'assam', 'bihar', 'chhattisgarh', 'delhi', 'goa', 'gujarat', 'haryana', 'jharkhand',
@@ -30,7 +35,8 @@ REFRESH_SECONDS = 180
 RETRY_SECONDS = 30
 STALE_SECONDS = 1800
 HISTORY = timedelta(days=30)
-TIMEOUT = (5, 15)
+TIMEOUT = (4, 12)
+MAX_WIDER_ALERTS = 20
 WORKERS = 6
 MAX_RING_POINTS = 2000
 SEVERITY_ORDER = {'Extreme': 0, 'Severe': 1, 'Moderate': 2, 'Minor': 3}
@@ -39,7 +45,8 @@ _lock = threading.Lock()
 _states = set()
 _feeds = {}  # url -> {'etag', 'items'}
 _alerts = {}  # CAP link -> parsed alert
-_status = {'running': False, 'fetched_at': None, 'next_at': 0.0, 'ok': False, 'partial': False}
+_status = {'running': False, 'fetched_at': None, 'next_at': 0.0, 'ok': False, 'partial': False,
+           'via': None, 'error': None}
 
 
 # --- XML parsing -----------------------------------------------------------
@@ -98,6 +105,42 @@ def parse_polygons(content):
     return rings
 
 
+def parse_mirror(payload):
+    """Return {CAP link: alert} from the mirror, in the same shape as parse_cap()."""
+    alerts = {}
+    for item in payload['data']:
+        infos = item.get('info') or []
+        if not infos:
+            continue
+        info = next((i for i in infos if i.get('language', '').lower().startswith('en')), infos[0])
+        areas = info.get('areas') or []
+        districts = [
+            district['name']
+            for area in areas for district in (area.get('lgd') or {}).get('districts') or []
+        ]
+        starts = _time(info.get('onset') or info.get('effective') or item['sent']) or timezone.now()
+        alerts[item['source_url']] = {
+            'id': item['id'],
+            'status': item.get('status', ''),
+            'type': item.get('msgType', ''),
+            'replaces': [ref.split(',')[1] for ref in item.get('references') or [] if ',' in ref],
+            'event': info.get('event') or 'Alert',
+            'severity': info.get('severity') or 'Unknown',
+            'urgency': info.get('urgency') or '',
+            'headline': info.get('headline') or '',
+            'description': info.get('description') or '',
+            'instruction': info.get('instruction') or '',
+            'area': ', '.join(area.get('areaDesc') or '' for area in areas),
+            'issued_by': item.get('sender') or '',
+            'starts_at': starts,
+            'expires_at': _time(info.get('expires') or '') or starts + timedelta(hours=24),
+            'districts': ', '.join(districts),
+            'polygon_url': '',
+            'polygons': [],
+        }
+    return alerts
+
+
 def parse_cap(content, published):
     root = ET.fromstring(content)
     infos = _children(root, 'info')
@@ -125,6 +168,7 @@ def parse_cap(content, published):
         'issued_by': _text(info, 'senderName') or _text(root, 'sender'),
         'starts_at': starts,
         'expires_at': _time(_text(info, 'expires')) or starts + timedelta(hours=24),
+        'districts': '',
         'polygon_url': polygon_url if polygon_url.startswith(HOST) else '',
         'polygons': parse_polygons(content),
     }
@@ -148,8 +192,12 @@ def covers(alert, lat, lon, places):
     """The official danger zone decides. District names are used only when it is missing."""
     if alert['polygons']:
         return any(_in_ring(lat, lon, ring) for ring in alert['polygons'])
-    area = alert['area'].lower()
-    return any(re.search(rf'\b{re.escape(place)}\b', area) for place in places)
+    return mentions(alert, places)
+
+
+def mentions(alert, places):
+    text = f"{alert['area']} {alert['districts']} {alert['headline']}".lower()
+    return any(re.search(rf'\b{re.escape(place)}\b', text) for place in places)
 
 
 # --- Refreshing ------------------------------------------------------------
@@ -174,23 +222,27 @@ def _load_feed(name):
 
 
 def _load_alert(link, published):
-    """Load one alert. Returns False when part of it is missing and should be retried."""
     alert = _alerts.get(link) or parse_cap(_get(link).content, published)
     if alert is None:
-        return True
-    complete = True
-    if alert['polygon_url'] and not alert['polygons']:
+        return
+    # District names still match when a polygon is missing, and it is tried again next time
+    if alert['polygon_url'] and not alert['polygons'] and alert['expires_at'] > timezone.now():
         try:
             alert['polygons'] = parse_polygons(_get(alert['polygon_url']).content)
         except (requests.RequestException, ET.ParseError, ValueError) as error:
             logger.warning('SACHET polygon failed for %s: %s', alert['id'], error)
-            complete = False
     _alerts[link] = alert
-    return complete
 
 
-def refresh():
-    """Update the in-memory alerts. The all-India feed must load; state feeds are extra."""
+def _refresh_from_mirror():
+    alerts = parse_mirror(_get(MIRROR_URL).json())
+    _alerts.update(alerts)
+    for link in set(_alerts) - set(alerts):
+        _alerts.pop(link, None)
+
+
+def _refresh_from_ndma():
+    """The all-India feed must load; state feeds are extra. Returns True if alerts are missing."""
     wanted = dict(_load_feed('india'))
     for state in sorted(_states):
         try:
@@ -209,29 +261,44 @@ def refresh():
         jobs = [pool.submit(_load_alert, *item) for item in newest_first]
         for job in as_completed(jobs):
             try:
-                partial = not job.result() or partial
+                job.result()
             except (requests.RequestException, ET.ParseError, ValueError) as error:
                 logger.warning('SACHET alert failed: %s', error)
                 partial = True
+    if wanted and not _alerts:
+        raise requests.ConnectionError('No SACHET alert could be loaded')
     return partial
+
+
+def refresh():
+    """Update the in-memory alerts. Returns (source used, partial, NDMA error if any)."""
+    try:
+        return 'ndma', _refresh_from_ndma(), None
+    except (requests.RequestException, ET.ParseError) as error:
+        logger.warning('NDMA feed failed, using the mirror: %s', error)
+        _refresh_from_mirror()
+        return 'mirror', False, type(error).__name__
 
 
 def _refresh_in_background():
     ok = partial = False
+    via = error = None
     try:
-        partial = refresh()
+        via, partial, error = refresh()
         ok = True
-    except Exception:
+    except Exception as failure:
+        error = type(failure).__name__
         logger.exception('SACHET refresh failed')
     with _lock:
         _status.update(
             running=False,
             ok=ok,
             partial=partial,
+            error=error,
             next_at=time.monotonic() + (REFRESH_SECONDS if ok and not partial else RETRY_SECONDS),
         )
         if ok:
-            _status['fetched_at'] = timezone.now()
+            _status.update(fetched_at=timezone.now(), via=via)
 
 
 def ensure_fresh(state=''):
@@ -255,27 +322,40 @@ PUBLIC_FIELDS = (
 )
 
 
-def alerts_for(lat, lon, places=()):
-    """Alerts covering one point: current or upcoming ones, plus a few that have ended."""
+def _widen(alerts, state):
+    """Alerts for the state, or for all of India when the state has none either."""
+    in_state = [alert for alert in alerts if state and mentions(alert, [state])]
+    return ('state', in_state) if in_state else ('india', alerts)
+
+
+def alerts_for(lat, lon, places=(), state=''):
+    """Alerts covering one point: current or upcoming ones, plus a few that have ended.
+    When nothing is active there, 'wider' holds alerts from the state or all of India.
+    """
     now = timezone.now()
     places = [place.strip().lower() for place in places if len(place.strip()) >= 3]
     alerts = list(_alerts.copy().values())
     replaced = {ref for alert in alerts for ref in alert['replaces']}
-    matching = [
+    valid = [
         alert for alert in alerts
         if alert['status'] == 'Actual'
         and alert['type'] != 'Cancel'
         and alert['id'] not in replaced
-        and covers(alert, lat, lon, places)
     ]
+    matching = [alert for alert in valid if covers(alert, lat, lon, places)]
 
     def public(alert):
         return {field: alert[field] for field in PUBLIC_FIELDS}
 
-    active = sorted(
-        (alert for alert in matching if alert['expires_at'] > now),
-        key=lambda alert: (SEVERITY_ORDER.get(alert['severity'], 4), alert['starts_at']),
-    )
+    def current(items):
+        return sorted(
+            (alert for alert in items if alert['expires_at'] > now),
+            key=lambda alert: (SEVERITY_ORDER.get(alert['severity'], 4), alert['starts_at']),
+        )
+
+    active, scope, wider = current(matching), 'local', []
+    if not active and getattr(settings, 'SACHET_WIDEN_AREA', True):
+        scope, wider = _widen(current(valid), state.strip().lower())
     ended = sorted(
         (alert for alert in matching if alert['expires_at'] <= now),
         key=lambda alert: alert['expires_at'],
@@ -290,6 +370,10 @@ def alerts_for(lat, lon, places=()):
         'available': fresh and _status['ok'],
         'partial': _status['partial'],
         'fetched_at': fetched_at,
+        'via': _status['via'],
+        'error': _status['error'],
+        'scope': scope,
         'active': [public(alert) for alert in active],
+        'wider': [public(alert) for alert in wider[:MAX_WIDER_ALERTS]],
         'recent': [public(alert) for alert in ended[:3]],
     }
