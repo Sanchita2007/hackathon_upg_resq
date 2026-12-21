@@ -15,6 +15,9 @@ urlpatterns = [
     # Public endpoints (no auth required) - must come BEFORE router
     path('incidents/buzzer-status/', views.buzzer_status_endpoint, name='buzzer-status'),
     path('panic/', views.panic_button_endpoint, name='panic-button'),
+
+    # Lightweight active alert polling endpoint (must come BEFORE security GuardAlertViewSet router)
+    path('alerts/active/', views.active_alert_endpoint, name='active-alert'),
     
     # Router endpoints (may require auth)
     path('', include(router.urls)),

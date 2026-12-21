@@ -259,6 +259,23 @@ python manage.py dispatch_disaster_alerts
 
 ---
 
+## 🚨 Phase 2: Beacon-Optional GPS SOS & Active Alert Polling
+
+Phase 2 extends SOS reporting (`incidents`) and adds a lightweight campus-wide active alert polling endpoint while preserving Phase 1's `DisasterEvent` persistence, coordinator review, and 500 m multi-hop BFS propagation.
+
+### Updated & New API Contracts (Token Auth Required)
+
+| Method & Path | Access | Contract |
+|---|---|---|
+| `POST /api/incidents/report_sos/` | Authenticated `STUDENT` | Body: `{description?, latitude?, longitude?, beacon_id?}`. `beacon_id`, `latitude`, and `longitude` are all optional and nullable (`DecimalField` up to 6 decimal places; `latitude` in `[-90, 90]`, `longitude` in `[-180, 180]`; incomplete pairs rejected with `400`). Persists `incidents.Incident` and a linked `disasters.DisasterEvent` sharing the exact same canonical UUID (`incident_id`, 36 chars). Runs Phase 1 500 m BFS only when valid coordinates are provided; never fabricates beacons or coordinates. |
+| `GET /api/alerts/active/` | Any authenticated user | Lightweight 2-second polling endpoint (routed ahead of `/api/alerts/{id}/` guard alerts). Returns `{"active": false}` when none exist, or `{"active": true, "incident": {"id", "type": "DISASTER_SOS", "description", "latitude", "longitude", "timestamp"}}` (UTC ISO 8601 `...Z`). Returns the same latest eligible alert to all users and becomes `{"active": false}` after resolution, withdrawal, rejection, or expiry. |
+
+### Phase 2 Configuration (`campus_security/settings.py`)
+- `SOS_ACTIVE_ALERT_LIFETIME_MINUTES` (default `15`): polling active-alert lifetime window in minutes.
+- `SOS_ACTIVE_ALERT_REQUIRES_APPROVAL` (default `False`): activates SOS immediately in `/api/alerts/active/` when `False`; set `True` to hold SOS alerts in `pending` until coordinator approval via `/api/disasters/events/<uuid>/approve/`.
+
+---
+
 ## 🌐 Deployment
 
 The backend is configured for **Render** deployment:

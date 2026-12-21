@@ -250,6 +250,10 @@ DISASTER_DISPATCH_BACKOFF_BASE_SECONDS = int(os.getenv('DISASTER_DISPATCH_BACKOF
 DISASTER_STUCK_SENDING_TIMEOUT_SECONDS = int(os.getenv('DISASTER_STUCK_SENDING_TIMEOUT_SECONDS', 300))
 DISASTER_ALERT_SENDER = os.getenv('DISASTER_ALERT_SENDER', 'disasters.sender.LoggingAlertSender')
 
+# Phase 2 SOS active alert polling configuration
+SOS_ACTIVE_ALERT_LIFETIME_MINUTES = int(os.getenv('SOS_ACTIVE_ALERT_LIFETIME_MINUTES', 15))
+SOS_ACTIVE_ALERT_REQUIRES_APPROVAL = os.getenv('SOS_ACTIVE_ALERT_REQUIRES_APPROVAL', 'False').lower() in ('true', '1', 'yes')
+
 # ---------------------------------------------------------------------------
 # Logging — output everything to stdout so Render captures it in the log tab.
 # ---------------------------------------------------------------------------

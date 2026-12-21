@@ -437,24 +437,38 @@ Authorization: Token {{studentToken}}
 ### 2. STUDENT ENDPOINTS
 ###############################################
 
-### 2.1 Report SOS Emergency (Library 3F)
+### 2.1 Report SOS Emergency (Phase 2 - GPS Coordinates, No Beacon Required)
 POST {{baseUrl}}/incidents/report_sos/
 Content-Type: application/json
 Authorization: Token {{studentToken}}
 
 {
-  "beacon_id": "550e8400-e29b-41d4-a716-446655441111",
-  "description": "I need help in the library main hall"
+  "description": "SOS Alert triggered at 12:10 PM",
+  "latitude": 28.613912,
+  "longitude": 77.209021
 }
 
-### 2.1b Report SOS Emergency (Hallway 4F)
+### 2.1a Report SOS Emergency (Phase 2 - No Beacon & No GPS Coordinates)
 POST {{baseUrl}}/incidents/report_sos/
 Content-Type: application/json
 Authorization: Token {{studentToken}}
 
 {
-  "beacon_id": "550e8400-e29b-41d4-a716-446655441111",
-  "description": "Emergency in hallway"
+  "description": "SOS Alert without GPS fix"
+}
+
+### 2.1ab Poll Active Campus Alert (Phase 2 - Called every ~2s by all authenticated users)
+GET {{baseUrl}}/alerts/active/
+Authorization: Token {{studentToken}}
+
+### 2.1b Report SOS Emergency (Legacy Beacon-Based)
+POST {{baseUrl}}/incidents/report_sos/
+Content-Type: application/json
+Authorization: Token {{studentToken}}
+
+{
+  "beacon_id": "ab907856-3412-3412-3412-341278563412",
+  "description": "I need help in Lab 7"
 }
 
 ### 2.1c Report SOS Emergency (Test Lab)

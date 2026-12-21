@@ -126,6 +126,13 @@ def alert_guards_via_beacon_proximity(incident, max_guards=3, alert_type='ASSIGN
         list: GuardAlert instances created
     """
     from datetime import timedelta
+
+    if incident.beacon is None:
+        logger.info(
+            f"[ALERT] Incident {incident.id} has no beacon; skipping beacon-proximity guard search.",
+            extra={'incident_id': str(incident.id)},
+        )
+        return []
     
     # 1. Check if incident already has active assignment
     # Use select_for_update() to lock the incident and prevent concurrent alert generation

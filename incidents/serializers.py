@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import serializers
 from .models import Beacon, Incident, IncidentSignal, PhysicalDevice, IncidentImage, IncidentEvent
 from security.models import GuardAssignment, GuardAlert
@@ -146,6 +147,7 @@ class IncidentDetailedSerializer(serializers.ModelSerializer):
         model = Incident
         fields = (
             'id', 'beacon', 'status', 'priority', 'description', 'report_type', 'location',
+            'latitude', 'longitude',
             'first_signal_time', 'last_signal_time',
             'signals', 'images', 'guard_assignment', 'guard_alerts', 'conversation',
             'created_at', 'updated_at'
@@ -194,6 +196,7 @@ class IncidentListSerializer(serializers.ModelSerializer):
         model = Incident
         fields = (
             'id', 'beacon', 'status', 'priority', 'description', 'report_type', 'location',
+            'latitude', 'longitude',
             'signal_count', 'image_count', 'guard_assignment',
             'first_signal_time', 'last_signal_time',
             'created_at'
@@ -220,11 +223,50 @@ class IncidentListSerializer(serializers.ModelSerializer):
 class IncidentCreateSerializer(serializers.Serializer):
     """Serializer for creating incidents via SOS report."""
 
-    beacon_id = serializers.CharField(required=True, max_length=100, help_text="Hardware beacon ID (e.g., safe:uuid:403:403)")
-    description = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    beacon_id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=100,
+        help_text="Optional hardware beacon ID (e.g., safe:uuid:403:403)",
+    )
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=1000,
+    )
+    latitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        min_value=Decimal('-90'),
+        max_value=Decimal('90'),
+        required=False,
+        allow_null=True,
+    )
+    longitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        min_value=Decimal('-180'),
+        max_value=Decimal('180'),
+        required=False,
+        allow_null=True,
+    )
 
-    class Meta:
-        fields = ('beacon_id', 'description')
+    def validate_beacon_id(self, value):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    def validate(self, attrs):
+        lat = attrs.get('latitude')
+        lon = attrs.get('longitude')
+        if (lat is None) != (lon is None):
+            raise serializers.ValidationError(
+                'Both latitude and longitude must be provided together.'
+            )
+        return attrs
 
 
 class IncidentStatusUpdateSerializer(serializers.ModelSerializer):

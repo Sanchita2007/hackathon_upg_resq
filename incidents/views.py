@@ -1,12 +1,15 @@
 """
 ViewSets for unified incident management.
 """
+from datetime import timedelta, timezone as dt_timezone
 from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.http import JsonResponse
 from django.db import transaction
+from django.utils import timezone
 from .models import Beacon, Incident, IncidentSignal, PhysicalDevice, IncidentImage
 from .serializers import (
     BeaconSerializer,
@@ -18,7 +21,9 @@ from .serializers import (
 )
 from .services import (
     get_or_create_incident_with_signals,
-    alert_guards_for_incident
+    alert_guards_for_incident,
+    create_or_update_sos_incident,
+    get_sos_active_alert_lifetime_minutes,
 )
 from accounts.permissions import IsStudent, IsGuard
 
@@ -73,15 +78,9 @@ class IncidentViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
     def report_sos(self, request):
         """
-        Student reports emergency via SOS.
+        Student reports emergency via SOS (beacon optional, GPS coordinates optional).
         
-        POST /api/incidents/report-sos/
-        
-        Request:
-        {
-            "beacon_id": "uuid",
-            "description": "Optional description"
-        }
+        POST /api/incidents/report_sos/
         """
         serializer = IncidentCreateSerializer(data=request.data)
         if not serializer.is_valid():
@@ -94,18 +93,15 @@ class IncidentViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            incident, created, signal = get_or_create_incident_with_signals(
-                beacon_id=serializer.validated_data['beacon_id'],
-                signal_type=IncidentSignal.SignalType.STUDENT_SOS,
-                source_user_id=request.user.id,
-                description=serializer.validated_data.get('description', '')
+            incident, created, signal = create_or_update_sos_incident(
+                user=request.user,
+                beacon_id=serializer.validated_data.get('beacon_id'),
+                description=serializer.validated_data.get('description', ''),
+                latitude=serializer.validated_data.get('latitude'),
+                longitude=serializer.validated_data.get('longitude'),
             )
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Only alert guards if incident was newly created
-        if created:
-            alert_guards_for_incident(incident)
         
         response_data = {
             'status': 'incident_created' if created else 'signal_added_to_existing',
@@ -441,6 +437,16 @@ class IncidentViewSet(viewsets.ModelViewSet):
         # Update buzzer status to RESOLVED (incident complete, stop buzzer)
         from .services import update_buzzer_status_on_incident_resolved
         update_buzzer_status_on_incident_resolved(incident)
+
+        # Skip any queued deliveries if a linked DisasterEvent exists
+        from disasters.models import DisasterDelivery
+        DisasterDelivery.objects.filter(
+            event_id=incident.id,
+            status=DisasterDelivery.Status.QUEUED,
+        ).update(
+            status=DisasterDelivery.Status.SKIPPED,
+            completed_at=timezone.now(),
+        )
         
         # Deactivate any active assignment
         deactivated = GuardAssignment.objects.filter(
@@ -784,3 +790,73 @@ def buzzer_status_endpoint(request):
     ]
     
     return JsonResponse({'incident_active': should_buzz})
+
+
+@api_view(['GET'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def active_alert_endpoint(request):
+    """
+    Lightweight polling endpoint for active campus-wide alerts.
+
+    GET /api/alerts/active/
+    """
+    from disasters.models import DisasterEvent
+
+    now = timezone.now()
+    lifetime_minutes = get_sos_active_alert_lifetime_minutes()
+    if lifetime_minutes <= 0:
+        return Response({'active': False}, status=status.HTTP_200_OK)
+
+    lifetime_cutoff = now - timedelta(minutes=lifetime_minutes)
+    resolved_incident_ids = Incident.objects.filter(
+        status=Incident.Status.RESOLVED
+    ).values('id')
+
+    event = (
+        DisasterEvent.objects.filter(
+            approval_status=DisasterEvent.ApprovalStatus.APPROVED,
+            withdrawn_at__isnull=True,
+            expires_at__gt=now,
+            reported_at__gte=lifetime_cutoff,
+        )
+        .exclude(id__in=resolved_incident_ids)
+        .only(
+            'id',
+            'disaster_type',
+            'description',
+            'origin_latitude',
+            'origin_longitude',
+            'reported_at',
+        )
+        .order_by('-reported_at', '-created_at')
+        .first()
+    )
+
+    if event is None:
+        return Response({'active': False}, status=status.HTTP_200_OK)
+
+    return Response(
+        {
+            'active': True,
+            'incident': {
+                'id': str(event.id),
+                'type': event.disaster_type,
+                'description': event.description,
+                'latitude': (
+                    float(event.origin_latitude)
+                    if event.origin_latitude is not None
+                    else None
+                ),
+                'longitude': (
+                    float(event.origin_longitude)
+                    if event.origin_longitude is not None
+                    else None
+                ),
+                'timestamp': event.reported_at.astimezone(dt_timezone.utc).strftime(
+                    '%Y-%m-%dT%H:%M:%SZ'
+                ),
+            },
+        },
+        status=status.HTTP_200_OK,
+    )

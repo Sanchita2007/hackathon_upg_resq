@@ -429,6 +429,12 @@ def alert_guards_for_incident(incident, max_guards=None):
     # BROADCAST alerts go to all active guards (read-only)
     if alert_type == 'BROADCAST':
         alerts = broadcast_alert_all_guards(incident, requires_response=False)
+    elif incident.beacon is None:
+        logger.info(
+            f"[ALERT] Incident {incident.id} has no beacon; skipping beacon-proximity guard search.",
+            extra={'incident_id': str(incident.id)},
+        )
+        return []
     else:
         # ASSIGNMENT alerts use beacon-proximity search
         alerts = alert_guards_via_beacon_proximity(
@@ -468,7 +474,9 @@ def send_push_notifications_for_alerts(incident, guard_alerts):
         return
     
     # Get location description
-    location = incident.location or incident.beacon.location_name
+    location = incident.location or (
+        incident.beacon.location_name if incident.beacon else 'GPS Location'
+    )
     priority_name = dict(Incident.Priority.choices).get(incident.priority, 'MEDIUM')
     
     success_count = 0
@@ -722,7 +730,10 @@ def update_buzzer_status_on_incident_created(incident):
     
     logger.info(
         f"[BUZZER] Set status to PENDING for incident {str(incident.id)[:8]}",
-        extra={'incident_id': str(incident.id), 'beacon_id': str(incident.beacon.id)}
+        extra={
+            'incident_id': str(incident.id),
+            'beacon_id': str(incident.beacon.id) if incident.beacon else None,
+        }
     )
 
 
@@ -776,3 +787,147 @@ def update_buzzer_status_on_incident_resolved(incident):
         f"[BUZZER] Set status to RESOLVED for incident {str(incident.id)[:8]}",
         extra={'incident_id': str(incident.id)}
     )
+
+
+def get_sos_active_alert_lifetime_minutes():
+    """Return configured SOS active alert polling lifetime in minutes."""
+    from django.conf import settings
+    return int(getattr(settings, 'SOS_ACTIVE_ALERT_LIFETIME_MINUTES', 15))
+
+
+def create_or_update_sos_incident(
+    *,
+    user,
+    beacon_id=None,
+    description='',
+    latitude=None,
+    longitude=None,
+):
+    """
+    Persist an SOS incident (with or without beacon_id / GPS coordinates) and link
+    a canonical DisasterEvent sharing the exact same UUID identifier.
+
+    Does not fabricate beacons or coordinates, and only triggers geographical BFS
+    propagation when valid GPS coordinates are supplied and the alert is approved.
+    """
+    from django.conf import settings
+    from disasters import conf as disaster_conf
+    from disasters.models import DisasterEvent
+    from disasters.propagation import propagate_disaster_event
+
+    now = timezone.now()
+    signal_details = {}
+    if latitude is not None and longitude is not None:
+        signal_details['latitude'] = float(latitude)
+        signal_details['longitude'] = float(longitude)
+
+    if beacon_id:
+        incident, created, signal = get_or_create_incident_with_signals(
+            beacon_id=beacon_id,
+            signal_type=IncidentSignal.SignalType.STUDENT_SOS,
+            source_user_id=user.id,
+            details=signal_details,
+            description=description,
+        )
+        if latitude is not None and longitude is not None:
+            incident.latitude = latitude
+            incident.longitude = longitude
+            incident.save(update_fields=['latitude', 'longitude', 'updated_at'])
+    else:
+        with transaction.atomic():
+            incident = Incident.objects.create(
+                beacon=None,
+                status=Incident.Status.CREATED,
+                priority=Incident.Priority.CRITICAL,
+                description=description or '',
+                report_type='DISASTER_SOS',
+                latitude=latitude,
+                longitude=longitude,
+            )
+            signal = IncidentSignal.objects.create(
+                incident=incident,
+                signal_type=IncidentSignal.SignalType.STUDENT_SOS,
+                source_user_id=user.id,
+                details=signal_details,
+            )
+            Conversation.objects.create(incident=incident)
+            log_incident_event(
+                incident=incident,
+                event_type=IncidentEvent.EventType.INCIDENT_CREATED,
+                actor=user,
+                new_status=Incident.Status.CREATED,
+                new_priority=incident.priority,
+                details={
+                    'signal_type': IncidentSignal.SignalType.STUDENT_SOS,
+                    'has_coordinates': latitude is not None and longitude is not None,
+                },
+            )
+            update_buzzer_status_on_incident_created(incident)
+            created = True
+
+    requires_approval = getattr(settings, 'SOS_ACTIVE_ALERT_REQUIRES_APPROVAL', False)
+    lifetime_minutes = get_sos_active_alert_lifetime_minutes()
+    origin_lat = float(latitude) if latitude is not None else None
+    origin_lon = float(longitude) if longitude is not None else None
+
+    disaster_event = DisasterEvent.objects.filter(id=incident.id).first()
+    if disaster_event is None:
+        approval_status = (
+            DisasterEvent.ApprovalStatus.PENDING
+            if requires_approval
+            else DisasterEvent.ApprovalStatus.APPROVED
+        )
+        disaster_event = DisasterEvent.objects.create(
+            id=incident.id,
+            source=DisasterEvent.Source.CITIZEN,
+            verification_status=DisasterEvent.VerificationStatus.UNVERIFIED,
+            approval_status=approval_status,
+            disaster_type='DISASTER_SOS',
+            description=description or '',
+            guidance='',
+            origin_latitude=origin_lat,
+            origin_longitude=origin_lon,
+            location_name=incident.beacon.location_name if incident.beacon else '',
+            floor=str(incident.beacon.floor) if incident.beacon else '',
+            occurred_at=incident.created_at,
+            reported_at=incident.created_at,
+            expires_at=now + timedelta(minutes=lifetime_minutes),
+            reporter=user,
+            approved_at=None if requires_approval else now,
+            hop_limit=disaster_conf.get_max_hops(),
+            recipient_limit=disaster_conf.get_max_recipients(),
+            origin_distance_limit_km=disaster_conf.get_max_origin_distance_km(),
+            hop_radius_m=disaster_conf.get_hop_radius_m(),
+        )
+    else:
+        update_fields = []
+        if (
+            origin_lat is not None
+            and origin_lon is not None
+            and disaster_event.origin_latitude is None
+            and disaster_event.origin_longitude is None
+        ):
+            disaster_event.origin_latitude = origin_lat
+            disaster_event.origin_longitude = origin_lon
+            update_fields.extend(['origin_latitude', 'origin_longitude'])
+        if description and not disaster_event.description:
+            disaster_event.description = description
+            update_fields.append('description')
+        if update_fields:
+            update_fields.append('updated_at')
+            disaster_event.save(update_fields=update_fields)
+
+    # Trigger geographical BFS only when explicit coordinates are available and approved.
+    if (
+        origin_lat is not None
+        and origin_lon is not None
+        and disaster_event.approval_status == DisasterEvent.ApprovalStatus.APPROVED
+        and not disaster_event.is_withdrawn
+        and not disaster_event.is_expired(now)
+    ):
+        propagate_disaster_event(disaster_event, now=now)
+
+    if created and incident.beacon is not None:
+        alert_guards_for_incident(incident)
+
+    return incident, created, signal

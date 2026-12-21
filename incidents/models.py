@@ -116,8 +116,24 @@ class Incident(models.Model):
     beacon = models.ForeignKey(
         Beacon,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="incidents",
-        help_text="Location of emergency (mandatory)"
+        help_text="Location beacon of emergency (optional for GPS/beacon-less SOS)"
+    )
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        help_text="Optional SOS GPS latitude"
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        help_text="Optional SOS GPS longitude"
     )
     status = models.CharField(
         max_length=20,
@@ -204,7 +220,8 @@ class Incident(models.Model):
         verbose_name_plural = "Incidents"
     
     def __str__(self):
-        return f"Incident {str(self.id)[:8]} at {self.beacon.location_name} - {self.get_status_display()}"
+        loc = self.beacon.location_name if self.beacon else (self.location or "GPS/Unknown Location")
+        return f"Incident {str(self.id)[:8]} at {loc} - {self.get_status_display()}"
 
 
 class IncidentImage(models.Model):
